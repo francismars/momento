@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 · preview
+
+Use the chapter selector to jump to a topic. Follow speech scrolls during playback. The wide reader follows saved frames and shows a keyboard-seekable Qt Quick playhead.
+
 ## 0.10.0 · preview
 
 Use nearby saved scene descriptions when planning chapters. Compare adjacent screenshots in the viewer. Offer a timestamped note for a recent decision or commitment in Assistant after draft checks.

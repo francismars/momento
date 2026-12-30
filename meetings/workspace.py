@@ -274,12 +274,48 @@ class Workspace:
             self.library_search.clear()
             self.refresh_library()
 
+    def _sync_review(self, seconds):
+        if not self._library_folder or not hasattr(self,"play_trace"):
+            return
+        if self.play_trace:
+            self.play_trace.rootObject().setProperty("position",float(seconds))
+        picker=self.chapter_picker
+        for i in reversed(range(picker.count())):
+            if picker.itemData(i)<=seconds or i==0:
+                picker.setCurrentIndex(i)
+                break
+        shots=self._library_shots
+        if not shots:
+            return
+        from bisect import bisect_right
+        index=max(0,bisect_right(shots,seconds,key=lambda s:s["time"])-1)
+        if index==self.frame_index:
+            return
+        self.frame_index=index
+        shot=shots[index]
+        self.rail_image.clear()
+        for label in self._thumb_labels.get(str(shot["path"]),[]):
+            pix=label.pixmap()
+            if pix and not pix.isNull():
+                self.rail_image.setPixmap(pix.scaled(self.rail_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                break
+        else:
+            if getattr(self,"_chapter_widgets",None):
+                self._load_library_thumbs(self._thumb_token,[shot])
+        t=int(shot["time"])
+        self.frame_link.setText(f"Open frame  ·  {t//60:02}:{t%60:02}")
+        self.frame_text.setText(shot.get("description") or shot.get("speech") or "")
+        self.frame_text.setVisible(bool(self.frame_text.text()))
+
     def _position(self, pos):
+        self._sync_review(pos/1000)
         if not self.seek_bar.isSliderDown():
             self.seek_bar.setValue(pos)
         for card, chapter in getattr(self, "_chapter_widgets", []):
             active = chapter["start"] <= pos / 1000 < chapter["end"]
             if bool(card.property("playing")) != active:
+                if active and self.follow_playback.isChecked() and card.isVisible():
+                    self.library_preview.ensureWidgetVisible(card)
                 card.setProperty("playing", active)
                 card.setStyleSheet("QFrame#speechCard { border: 2px solid #19705b; }" if active else "")
 
@@ -292,6 +328,7 @@ class Workspace:
             return
         if hasattr(self,"review_mode"):
             self.review_mode.setCurrentIndex(0)
+        self._sync_review(seconds)
         chapters = getattr(self,"_chapter_widgets",[])
         if chapters:
             card, _ = min(chapters,key=lambda pair: (max(pair[1]["start"]-seconds,seconds-pair[1]["end"],0),

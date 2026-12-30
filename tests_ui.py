@@ -166,6 +166,26 @@ class DesktopUI(unittest.TestCase):
         self.assertIsNone(w.suggestion)
         w.session=None
 
+    def test_review_sync(self):
+        from PIL import Image
+        f=store.new_meeting_dir("Test")
+        shots=[dict(file=f"{t}.png",time=t,description=f"Slide {t}") for t in (20,0)]
+        (f/"screenshots").mkdir(exist_ok=True)
+        for shot in shots:
+            Image.new("RGB",(80,60),"green").save(f/"screenshots"/shot["file"])
+        store.write_json(f/"meeting.json",dict(title="Test",duration_seconds=40,screenshots=shots,
+            live_mind=dict(topics=[dict(start=0,title="Intro"),dict(start=18,title="Results")])))
+        store.write_json(f/"transcript.json",[dict(start=1,end=6,speaker="Lee",text="Opening remarks.")])
+        w=self.w
+        with patch.object(w,"_load_library_thumbs"):
+            w._render_library_view(f)
+            for seconds,frame,chapter in [(0,0,0),(19,0,1),(24,20,1),(4,0,0)]:
+                w._position(seconds*1000)
+                self.assertEqual(w.frame_text.text(),f"Slide {frame}")
+                self.assertEqual(w.chapter_picker.currentIndex(),chapter)
+                if w.play_trace:
+                    self.assertEqual(w.play_trace.rootObject().property("position"),seconds)
+
     def test_compact(self):
         self.w.resize(780, 560)
         self.w._set_recording_ui(True)

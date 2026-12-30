@@ -164,6 +164,7 @@ def build_timeline(folder: Path, persist: bool = True) -> dict:
 
         for path in list_shot_files(folder):
             shots.append({"time": _file_seconds(path.name), "reason": "change", "file": path.name, "path": path})
+    shots.sort(key=lambda item:item["time"])
     events = []
     for segment in segments:
         events.append({"kind": "speech", "time": float(segment.get("start") or 0.0), "segment": segment})

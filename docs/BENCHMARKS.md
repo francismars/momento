@@ -41,3 +41,7 @@ Public speech rerun matched the recorded reference for both labeled trials. AMI 
 ## 0.10.0 compared with 0.9.0
 
 A mocked one-chapter response on a two-subject example previously kept one chapter and omitted the pricing slide from the prompt. Now the corroborated spoken transition produces two chapters at 0 and 60 seconds. Added a check for uncertain and repeated suggestions. 84 tests passed. The 0.9 CORAAL rerun grouped 15 clips into 5, 3 and 7, with no identity labels for scoring.
+
+## 0.11.0 compared with 0.10.0
+
+The 0.10 reader pinned the first frame and had no chapter selector. The new synthetic test visits 0, 19, 24 and 4 seconds, verifying the correct chapter and frame in both directions. Checked compact and wide previews. 85 tests passed.

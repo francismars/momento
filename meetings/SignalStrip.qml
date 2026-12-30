@@ -6,6 +6,7 @@ Item {
     property bool review: false
     property bool dark: false
     property real duration: 0
+    property real position: 0
     signal seek(real seconds)
     Accessible.role: Accessible.Graphic
     Accessible.name: review ? "Speech activity by chapter" : "Recent audio level"
@@ -27,6 +28,16 @@ Item {
                 Behavior on height { enabled: !root.review; NumberAnimation { duration: 115 } }
             }
         }
+    }
+    activeFocusOnTab: review
+    Keys.onLeftPressed: event => seek(Math.max(0,position-5))
+    Keys.onRightPressed: event => seek(Math.min(duration,position+5))
+    Rectangle {
+        visible: root.review
+        width: root.activeFocus ? 4 : 2
+        height: parent.height
+        color: root.dark ? "#ffc982" : "#bc471c"
+        x: Math.max(0,Math.min(parent.width-width,root.position*parent.width/Math.max(1,root.duration)))
     }
     MouseArea {
         anchors.fill: parent

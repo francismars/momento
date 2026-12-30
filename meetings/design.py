@@ -239,6 +239,8 @@ class Shell:
         self.remember_voice.setVisible(not focus and bool(self.session and self.session.options.get("capture_app") and self.settings["speaker_labels"] and self.settings["live_captions"] and not self.session.options.get("single_voice")))
 
     def _build_rail(self,view):
+        self.frame_index=-1
+        self.play_trace=None
         rail=QWidget()
         layout=QVBoxLayout(rail)
         layout.setContentsMargins(20,18,8,12)
@@ -261,6 +263,7 @@ class Shell:
             trace=signal_strip(True)
             if trace:
                 heading("SPEECH ACTIVITY")
+                self.play_trace=trace
                 trace.setObjectName("activity")
                 bins=[0.]*80
                 for r in view["segments"]:
@@ -282,16 +285,20 @@ class Shell:
             passage(item.get("time",0),item.get("text","")[:260])
         if view["shots"]:
             heading("ON SCREEN")
-            shot=view["shots"][0]
-            thumb=QLabel()
-            thumb.setFixedSize(230,130)
-            thumb.setAlignment(Qt.AlignCenter)
-            thumb.setObjectName("preview")
-            self._thumb_labels.setdefault(str(shot["path"]),[]).append(thumb)
-            layout.addWidget(thumb)
-            layout.addWidget(button("Open frame",lambda:self._open_library_shot(0)),alignment=Qt.AlignLeft)
-            if shot.get("description"):
-                passage(shot["time"],shot["description"])
+            self.rail_image=QLabel()
+            self.rail_image.setFixedSize(230,130)
+            self.rail_image.setAlignment(Qt.AlignCenter)
+            self.rail_image.setObjectName("preview")
+            layout.addWidget(self.rail_image)
+            self.frame_link=button("Open frame",lambda:self._open_library_shot(self.frame_index))
+            layout.addWidget(self.frame_link,alignment=Qt.AlignLeft)
+            self.frame_text=QLabel()
+            self.frame_text.setTextFormat(Qt.PlainText)
+            self.frame_text.setWordWrap(True)
+            layout.addWidget(self.frame_text)
+            layout.addWidget(button("View source",lambda:self._jump(self._library_shots[self.frame_index]["time"])),
+                             alignment=Qt.AlignLeft)
+            self._sync_review(0)
         self.has_rail=bool(layout.count())
         layout.addStretch()
         self.context_rail.setWidget(rail)

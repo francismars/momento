@@ -952,6 +952,15 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 self.redo_btn = action
         self.more_library.setMenu(menu)
         menu.addAction("Copy briefing",self._copy_library_briefing)
+        self.chapter_picker=QComboBox()
+        self.chapter_picker.setAccessibleName("Jump to chapter")
+        self.chapter_picker.setMaximumWidth(195)
+        self.chapter_picker.setMinimumWidth(135)
+        self.chapter_picker.setMinimumContentsLength(19)
+        self.chapter_picker.currentTextChanged.connect(self.chapter_picker.setToolTip)
+        self.chapter_picker.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.chapter_picker.activated.connect(lambda i:self._jump(self.chapter_picker.itemData(i)))
+        actions.addWidget(self.chapter_picker)
         actions.addWidget(control("Ask this recording",lambda:self._explore_memory(scope="recording")))
         for b in (play_btn,export_btn,self.more_library):
             actions.addWidget(b)
@@ -960,7 +969,13 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.seek_bar.hide()
         self.seek_bar.sliderMoved.connect(lambda pos: self._audio_player.setPosition(pos))
         layout.addLayout(actions)
-        layout.addWidget(self.seek_bar)
+        playback=QHBoxLayout()
+        self.follow_playback=QCheckBox("Follow speech")
+        self.follow_playback.setChecked(True)
+        self.follow_playback.hide()
+        playback.addWidget(self.seek_bar,1)
+        playback.addWidget(self.follow_playback)
+        layout.addLayout(playback)
         self.reader_body=QHBoxLayout()
         self.reader_body.addWidget(self.library_preview,1)
         self.context_rail=QScrollArea()
@@ -2296,6 +2311,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self._audio_player.stop()
             self._audio_player.setSource(QUrl())
         self.seek_bar.hide()
+        self.follow_playback.hide()
         try:
             view = build_timeline(folder, persist=False)
         except Exception as exc:
@@ -2370,6 +2386,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.learning_button=study
         self.library_layout.addLayout(tools)
         self._review_strip(view,folder)
+        self.chapter_picker.clear()
+        for topic in view["meta"].get("live_mind",{}).get("topics",[]):
+            start=topic.get("start",0)
+            self.chapter_picker.addItem(_clock_label(start)+"  "+topic.get("title","Chapter"),start)
+        self.chapter_picker.setVisible(self.chapter_picker.count()>1)
         self._build_rail(view)
         from .insights import align
         align(view)
@@ -2704,6 +2725,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         pix = pixmap_from_path(thumb)
         if pix.isNull():
             return
+        if self._library_shots and self.frame_index>=0 and source==str(self._library_shots[self.frame_index]["path"]):
+            self.rail_image.setPixmap(pix.scaled(self.rail_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
         if source in self.strip_icons:
             self.strip_icons[source].setIcon(QIcon(pix))
         for label in self._thumb_labels.get(source, []):
@@ -2895,6 +2918,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self._audio_player.pause()
             self.play_btn.setText("Play audio")
             return
+        self.follow_playback.show()
         self.seek_bar.show()
         if self._audio_player.source() != QUrl.fromLocalFile(str(path)):
             self._audio_player.setSource(QUrl.fromLocalFile(str(path)))
