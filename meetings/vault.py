@@ -6,6 +6,7 @@ from pathlib import Path
 MAGIC = b"MOMENTO1"
 TEXT_NAMES = {
     "meeting.json",
+    ".momento-vectors",
     "transcript.txt",
     "transcript.json",
     "notes.md",

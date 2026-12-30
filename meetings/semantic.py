@@ -122,3 +122,46 @@ def rank(query,rows):
 if __name__=="__main__":
     prepare()
     print("Semantic retrieval",float(vector("car repair")@vector("fixing a broken automobile")))
+
+def block_vectors(folder, texts, persist, cancelled):
+    """Reuse unchanged passage vectors. Only protected files can be written."""
+    from . import vault
+    import json
+    path = folder / ".momento-vectors"
+    old = {}
+    if persist and path.is_file() and not path.is_symlink():
+        try:
+            if path.stat().st_size <= 16_000_000:
+                payload = path.read_bytes()
+                if payload.startswith(vault.MAGIC):
+                    old = json.loads(vault._unprotect(payload))
+                    if not isinstance(old, dict):
+                        old = {}
+        except Exception:
+            old = {}
+    updated = {}
+    salt = FILES["onnx/model_quantized.onnx"] + FILES["tokenizer.json"]
+    for text in texts:
+        if cancelled():
+            return
+        key = hashlib.sha256((salt+text).encode()).hexdigest()
+        vector_data = None
+        try:
+            raw = bytes.fromhex(old[key])
+            if len(raw)==384*4:
+                candidate=np.frombuffer(raw,dtype="<f4")
+                if np.isfinite(candidate).all():
+                    vector_data=candidate
+        except (KeyError,ValueError,TypeError):
+            pass
+        if vector_data is None:
+            vector_data=vector(text)
+        if persist and vector_data is not None:
+            updated[key]=vector_data.astype("<f4").tobytes().hex()
+        yield vector_data
+    if persist and updated!=old and not cancelled() and folder.is_dir() and len(updated)<=4800:
+        try:
+            vault.write_bytes(path,json.dumps(updated).encode(),protect=True)
+        except Exception:
+            # Search still works with a read-only recording or unavailable DPAPI.
+            pass

@@ -172,6 +172,32 @@ class Desktop(unittest.TestCase):
         self.assertEqual([t["start"] for t in meta["live_mind"]["topics"]],[0,60])
         self.assertIn("pricing",meta["live_mind"]["topics"][1]["title"].lower())
 
+    def test_encrypted_reuse_and_invalidation(self):
+        from meetings import semantic, vault
+        path=self.folder/".momento-vectors"
+        def run(words,save=True):
+            return list(semantic.block_vectors(self.folder,words,save,lambda:False))
+        with patch.object(semantic,"vector",return_value=np.ones(384,dtype="<f4")) as model:
+            run(["one"],False)
+            self.assertFalse(path.exists())
+            run(["one","two"])
+            self.assertTrue(path.read_bytes().startswith(vault.MAGIC))
+            model.reset_mock()
+            run(["one","three"])
+            model.assert_called_once_with("three")
+            path.write_bytes(b"corrupt")
+            run(["one"])
+            self.assertTrue(path.read_bytes().startswith(vault.MAGIC))
+
+    def test_compare_project(self):
+        from meetings import memory
+        for i in range(4):
+            f=store.new_meeting_dir("Test")
+            store.write_json(f/"meeting.json",dict(title=str(i),started=f"2026-01-0{i+1}",
+                tags=["A" if i<3 else "B"],highlights=[dict(time=i,kind="Decision",text=f"Release {i}")]))
+        _,rows=memory.compare_recent("A")
+        self.assertEqual([(r["title"],r["start"]) for r in rows],[("2",2),("1",1)])
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

@@ -40,6 +40,7 @@ DEFAULTS = {
     "capture_screen": True,
     "live_ai": True,
     "protect_library": True,
+    "persist_vectors": False,
 }
 
 
@@ -97,6 +98,7 @@ def _normalize(data: dict) -> dict:
         "capture_screen",
         "live_ai",
         "protect_library",
+        "persist_vectors",
     ):
         payload[key] = bool(payload[key])
     if payload["language"] not in ("auto", "en", "pt", "es"):

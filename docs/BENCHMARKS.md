@@ -45,3 +45,7 @@ A mocked one-chapter response on a two-subject example previously kept one chapt
 ## 0.11.0 compared with 0.10.0
 
 The 0.10 reader pinned the first frame and had no chapter selector. The new synthetic test visits 0, 19, 24 and 4 seconds, verifying the correct chapter and frame in both directions. Checked compact and wide previews. 85 tests passed.
+
+## 0.12.0 compared with 0.11.0
+
+For the same 25-row fixture, a repeat Ask with persistence enabled made 6 vector calls versus 11 in 0.11. This counts calls with a mocked encoder, not elapsed time. Tests verify changed blocks are recomputed, corrupt files recover and project comparisons exclude other projects. 87 tests passed.

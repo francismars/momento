@@ -75,6 +75,8 @@ def digest(day="",project=""):
 
 def retrieve(question,project="",cancelled=lambda:False,folders=None):
     from .live_mind import content_words
+    from .settings import load_settings
+    persist = load_settings().get("persist_vectors",False)
     q = semantic.vector(question)
     terms = content_words(question)
     phrases = question.casefold().strip()
@@ -94,11 +96,13 @@ def retrieve(question,project="",cancelled=lambda:False,folders=None):
         labels = " ".join([str(meta.get("title","")),*projects(meta)])
         title_hits = len(terms & content_words(labels))
         matches = []
-        for i in range(0,len(rows),5):
+        texts=(" ".join(r["text"] for r in rows[i:i+5]) for i in range(0,len(rows),5))
+        vectors=semantic.block_vectors(folder,texts,persist,cancelled) if q is not None else (None for _ in texts)
+        for block_index,vec in enumerate(vectors):
+            i=block_index*5
             if cancelled():
                 return []
             block = rows[i:i+5]
-            vec = semantic.vector(" ".join(r["text"] for r in block)) if q is not None else None
             similarity = float(vec @ q) if vec is not None else 0
             for row in block:
                 text = row["text"]
@@ -108,6 +112,8 @@ def retrieve(question,project="",cancelled=lambda:False,folders=None):
                     continue
                 score = exact + (overlap+.4*title_hits)/max(1,len(terms)) + max(0,similarity)
                 matches.append((score,source(folder,meta,date,row)))
+        if cancelled():
+            return []
         hits.extend(sorted(matches,key=lambda h:-h[0])[:5])
     # Rerank actual passages so the relevant phrase wins over a nearby turn.
     shortlist = sorted(hits,key=lambda h:-h[0])[:90]
@@ -176,3 +182,23 @@ def guide(view,study):
     if not study and not examples:
         examples = [(s["time"],s["description"],"",i) for i,s in enumerate(shots) if s.get("description")][:24]
     return examples
+
+def compare_recent(project=""):
+    """Keep quotes linked to original times. Never infer completion from silence."""
+    captures=sorted(recordings(project=project),
+                    key=lambda r:(str(r[1].get("started","")),r[0].name),reverse=True)
+    if len(captures)<2:
+        return "Choose a project with at least two recordings.",[]
+    rows=[]
+    summary=[]
+    for label,(folder,meta,date) in zip(("Latest","Previous"),captures):
+        items=[] if meta.get("notes_stale") else meta.get("highlights",[])
+        items=[h for h in items if h.get("kind") in ("Decision","Action","Finding")]
+        if not items:
+            items=insights.highlights(load_capture_segments(folder),[])
+        start=len(rows)
+        for h in items[:8]:
+            rows.append(source(folder,meta,date,dict(start=h["time"],speaker=h["kind"],text=h.get("quote") or h["text"])))
+        refs=" ".join(f"[{i+1}]" for i in range(start,len(rows)))
+        summary.append(f'{label} · {date} · {meta.get("title",folder.name)}  {refs or "No highlights"}')
+    return "\n".join(summary),rows

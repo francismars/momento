@@ -1,4 +1,4 @@
-# Momento Desktop 0.11.0
+# Momento Desktop 0.12.0
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -14,7 +14,7 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 0.11.0 build
+## Try the 0.12.0 build
 
 The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
 
@@ -26,7 +26,9 @@ The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctr
 6. **Time machine** starts off. Enable 30, 60 or 120 seconds in Capture options. During recording, **Save last …** exports available audio since Start or the latest Resume as a separate unencrypted WAV. Only the marker is saved to the Library. The WAV survives deletion of the recording.
 7. Open a recording in **Library**, then select **Learn → Tutorial** to see instruction excerpts with links to nearby frames or **Study cards** to reveal missing words. Screen review and Lecture open these views automatically when examples exist. Up to 24 examples are extracted from the transcript. Instructions work best in English.
 8. Select **Ask** in the Library list to search across saved recordings. In a recording, Ask starts with that recording selected. It ranks the entire eligible Library by wording and optional local embeddings, shows up to 30 matches and uses up to 15 excerpts for local AI. Check the quotes. Open a source to jump to its timestamp. **Ask results** remains limited to filtered results.
-9. Use **Today’s digest** in Library or choose any date in Ask. In **Follow-ups**, choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand.
+9. Use **Today’s digest** in Library or choose any date in Ask. In **Follow-ups**, choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand. In Ask, choose **Compare last two** and select a project to see both sets of source-linked highlights. Enable encrypted search vectors in Settings for faster repeated questions.
+
+During playback, use **Follow speech** to control scrolling and the chapter selector to jump. With two or more screenshots, open a later frame and select **Compare with previous frame**. In the live Assistant, select a suggested action or decision to save it as a timestamped note.
 
 ## Start here
 

@@ -7,7 +7,7 @@ Ask everyone for permission before recording or saving voice signatures. An app'
 | Audio | Temporary files exist even with replay off. Ordinary deletion after transcription or a later recovery pass can leave recoverable bytes. Replay keeps audio. |
 | Screen | Window text can include unrelated tabs or private messages. Saved images, descriptions and OCR may remain in the capture. |
 | Library | Selected text and image formats use Windows account protection when enabled. Audio, folder names, exports and general settings are outside this protection. Programs acting as the same user may read protected files. |
-| Search | The current index and semantic cache live in memory. Previous versions may leave readable text in `captures/_catalog.sqlite3`. After quitting all instances, remove that obsolete database and its SQLite sidecars. |
+| Search | The search index lives in memory. Optional **Keep encrypted search vectors** saves derived vectors and block hashes in each recording’s `.momento-vectors` under Windows account protection, even if general protection is disabled. Switching it off stops reads and writes. Existing files stay with recordings, including in Trash, until permanently deleted. No raw passage text is saved in this cache. Previous versions may leave readable text in `captures/_catalog.sqlite3`. After quitting all instances, remove that obsolete database and its SQLite sidecars. |
 | Voices | Named signatures persist separately until forgotten in Settings. Deleting a profile leaves names in old transcripts and exports. |
 | Sharing | Exported ZIP files contain readable data. Review the contents before sending. Trash and revision history can retain earlier material. |
 

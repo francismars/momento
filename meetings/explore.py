@@ -20,7 +20,7 @@ class Explore(QDialog):
         layout = QVBoxLayout(self)
         filters = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItems(["Ask memory","Daily digest","Project timeline"])
+        self.mode.addItems(["Ask memory","Daily digest","Project timeline","Compare last two"])
         self.scope=QComboBox()
         self.scope.setAccessibleName("Recordings to search")
         self.scope.addItem("All recordings",None)
@@ -102,7 +102,7 @@ class Explore(QDialog):
         self.day.setVisible(index==1)
         self.question.setVisible(index==0)
         self.question.setEnabled(index==0)
-        self.go.setText(["Ask","Refresh digest","Refresh timeline"][index])
+        self.go.setText(["Ask","Refresh digest","Refresh timeline","Compare"][index])
         self.go.setEnabled(True)
         if index:
             self.run()
@@ -127,7 +127,10 @@ class Explore(QDialog):
         self.open_btn.setEnabled(False)
         def work():
             try:
-                data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders)
+                if index==3:
+                    data=memory.compare_recent(project)
+                else:
+                    data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders)
             except Exception:
                 data = ("Unable to read the selected recordings.",[])
             try:

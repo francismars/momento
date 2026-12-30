@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 · preview
+
+Compare the two latest project recordings with timestamps and quotes. Optionally reuse encrypted passage vectors across sessions with Windows account protection.
+
 ## 0.11.0 · preview
 
 Use the chapter selector to jump to a topic. Follow speech scrolls during playback. The wide reader follows saved frames and shows a keyboard-seekable Qt Quick playhead.

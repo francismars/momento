@@ -1183,6 +1183,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.protect_library = QCheckBox("Protect saved text and images with my Windows account")
         self.protect_library.setChecked(self.settings.get("protect_library", True))
         after_layout.addWidget(self.protect_library)
+        self.persist_vectors=QCheckBox("Keep encrypted search vectors with recordings for faster repeat questions")
+        self.persist_vectors.setChecked(self.settings.get("persist_vectors",False))
+        self.persist_vectors.setToolTip("Turning this off stops reuse. Existing caches stay with each recording until permanently deleted.")
+        after_layout.addWidget(self.persist_vectors)
         expiry = QLabel("Recovery audio is removed in the app or on the next launch after expiry.")
         expiry.setWordWrap(True)
         expiry.setObjectName("muted")
@@ -2239,6 +2243,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             QMessageBox.warning(self, APP_NAME, "Choose four different letters for shortcuts.")
             return
         self.settings["shortcuts"] = letters
+        self.settings["persist_vectors"] = self.persist_vectors.isChecked()
         self.settings["offline"] = self.offline.isChecked()
         self.settings["temporary_audio"] = self.temporary_audio.isChecked()
         self.settings["note_focus"] = self.note_focus.text().strip()
