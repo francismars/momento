@@ -144,6 +144,22 @@ class Desktop(unittest.TestCase):
         self.assertEqual(memory.guide(view,False)[0][-1],0)
         self.assertEqual(memory.guide(view,True)[0][2],"Friday")
 
+    def test_short_revision_and_capped_voice(self):
+        from meetings import captions, speakers, voices, inference
+        for before,after in [("Do not ship","Do ship"),("Pay 15","Pay 50"),("We can’t sign","We can sign")]:
+            draft=["[00:00] A: "+before]
+            self.assertEqual(captions.safe_revision(draft,["[00:00] A: "+after]),draft)
+        self.assertEqual(captions.safe_revision(["A: Thanks"],["A: Thanks!"]),["A: Thanks!"])
+        tracker=speakers.SpeakerTracker()
+        tracker.net=object()
+        tracker.max_speakers=2
+        vectors=[np.array(v) for v in [(1.,0.,0.),(0.,1.,0.),(.36,0.,.933)]]
+        with patch.object(voices,"embed",side_effect=vectors):
+            self.assertEqual([tracker._remote_label(np.ones(48000)) for _ in range(3)],
+                             ["Speaker 1","Speaker 2","Speaker 1"])
+        with inference.decoding(),self.assertRaises(TimeoutError),inference.slot(background=True):
+            pass
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

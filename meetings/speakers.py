@@ -123,7 +123,13 @@ class SpeakerTracker:
             # Require a second matching observation for ambiguous splits.
             if scores[best] < (.33 if self.narrator else .39):
                 confirmed = self.candidate is not None and self.candidate @ vector > .45
-                if len(scores) >= self.max_speakers or (not confirmed and
+                if len(scores) >= self.max_speakers:
+                    # Do not train on uncertain speech. Prefer a distinct match over recency.
+                    self.candidate = None
+                    if scores[best] >= .30 and np.count_nonzero(scores >= scores[best]-.12)==1:
+                        self.last = best
+                    return f"Speaker {self.last + 1}"
+                if (not confirmed and
                         (samples.size < 2 * TARGET_RATE or scores[best] > .18)):
                     self.candidate = vector
                     return f"Speaker {self.last + 1}"

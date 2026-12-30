@@ -236,10 +236,13 @@ def safe_revision(drafts, corrected):
         updated = set(WORD_RE.findall(new.casefold()))
         if len(words & updated) < .3*len(words):
             return drafts
-        if (words ^ updated) & {"not","never","cannot","não","nunca","don't","won't","can't"}:
-            return drafts
-        if re.findall(r"\d+(?:[.,:]\d+)*",old)!=re.findall(r"\d+(?:[.,:]\d+)*",new):
-            return drafts
+    def critical(text):
+        value = text.casefold().replace("’", "'")
+        polarity = re.findall(r"\b(?:no|not|never|cannot|não|nunca|sem|without|\w+n't)\b",value)
+        numbers = re.findall(r"[-+]?\d+(?:[.,:]\d+)*%?",value)
+        return polarity,numbers
+    if critical(old) != critical(new):
+        return drafts
     return corrected
 
 

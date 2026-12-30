@@ -31,3 +31,9 @@ Run `python reliability_eval.py` in the workspace. Two simulated concurrent inpu
 All 68 tests passed in the provisioned workspace after adding the in-memory search check. The extracted package skipped one model-dependent check. Installer payload bytes matched the ZIP. Interactive installer verification remains separate.
 
 [Captions](media/captions-06.png) · [Library](media/library-06.png)
+
+## 0.9.0 compared with 0.8.0
+
+Synthetic caption checks passed 4/4 versus 1/4. The capped two-speaker vector sequence A, B, weak A now returns A, B, A instead of A, B, B. The regression test also checks speech priority. These fixtures do not measure word or diarization error on real audio. 82 tests passed.
+
+Public speech rerun matched the recorded reference for both labeled trials. AMI scored 29/37 and the podcast scored 132/132. No measured improvement on those trials.

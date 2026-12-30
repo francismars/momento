@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 · preview
+
+Protect short drafts from changed numbers and negation. Prefer a distinct voice match at the speaker limit. Defer background vision immediately during active speech decoding and throttle unavailable model probes.
+
 ## 0.8.0 · local preview
 
 - Open directly in Library. Browse recordings, open a dedicated reader and jump from decisions, notes and screen evidence to the transcript.

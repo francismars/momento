@@ -23,6 +23,8 @@ def fast_model():
             _fast="qwen3.5:2b" if "qwen3.5:2b" in names else MODEL
             _checked=time.monotonic()
         except (OSError,ValueError,KeyError):
+            _fast=MODEL
+            _checked=time.monotonic()-55  # Retry after five seconds, not on every frame.
             return MODEL
     return _fast
 
@@ -59,7 +61,7 @@ def slot(background=False):
         raise TimeoutError("Local AI is busy")
     try:
         with _speech:
-            if not _speech.wait_for(lambda: not _active,timeout=1 if background else 4) and background:
+            if not _speech.wait_for(lambda: not _active,timeout=0 if background else 4):
                 raise TimeoutError("Speech has priority")
         yield
     finally:
