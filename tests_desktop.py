@@ -34,6 +34,116 @@ class Desktop(unittest.TestCase):
             self.assertEqual(db.execute("pragma database_list").fetchone()[2], "")
             self.assertEqual(db.execute("pragma temp_store").fetchone()[0], 2)
 
+    def test_mode_sources_and_limits(self):
+        from meetings.companion import suggest, configure
+        self.assertEqual(suggest("A podcast interview - YouTube"),"Interview")
+        self.assertEqual(suggest("How to use layers - YouTube"),"Screen review")
+        self.assertEqual(suggest("Lecture - YouTube"),"Lecture")
+        self.assertEqual(suggest("",mic_only=True),"Voice note")
+        tracker = Mock()
+        configure(tracker,dict(expected_speakers=2))
+        self.assertEqual(tracker.max_speakers,2)
+        self.assertFalse(tracker.narrator)
+        configure(tracker,dict(single_voice=True,expected_speakers=4))
+        self.assertEqual(tracker.max_speakers,1)
+
+    def test_correct_live_cluster_and_match_final_by_time(self):
+        from meetings.companion import carry_names
+        s = session.MeetingSession(None,Mock(),Mock(),Mock(),{})
+        s._stable_lines = ["[00:02] Speaker 1: Welcome today.", "[00:05] Speaker 2: Hello everyone."]
+        s._draft_lines = ["[00:10] Speaker 1: Good afternoon."]
+        s.correct_name("Speaker 1","Kim")
+        self.assertIn("Kim:",s.corrected_lines()[0])
+        self.assertIn("Kim:",s.live_lines[-1])
+        final = [dict(start=2,end=4,speaker="Speaker 2"),dict(start=6,end=7,speaker="Speaker 1")]
+        carry_names(final,s._stable_lines,s.name_overrides)
+        self.assertEqual([r["speaker"] for r in final],["Kim","Speaker 1"])
+        s.correct_name("Speaker 2","Kim")
+        self.assertTrue(all("Kim:" in line for line in s.live_lines))
+
+    def test_recording_health_and_uncertainty(self):
+        from meetings.companion import health
+        s = session.MeetingSession(None,Mock(),Mock(),Mock(),{})
+        s.recorder=Mock()
+        s.recorder.sample_count.return_value=160000
+        self.assertIn("behind",health(s,"",.5,0)[0])
+        self.assertTrue(health(s,"",0,10)[1])
+        s._draft_lines=["[00:01] Sam: We will not release this on Friday."]
+        sample = np.zeros(96000)
+        s.recorder.snapshot.return_value=(sample,sample,sample)
+        with patch.object(session,"has_speech",return_value=False):
+            s._correct_span(0,96000)
+        self.assertEqual(s._uncertain,{1})
+        self.assertIn("not release",s.live_lines[0])
+
+    def test_rewind_is_opt_in_and_respects_pause(self):
+        s=session.MeetingSession(None,Mock(),Mock(),Mock(),{})
+        s.running=True
+        s.recorder=Mock()
+        s.recorder.sample_count.return_value=16000*150
+        s.recorder.snapshot.side_effect=lambda start:(None,None,np.zeros(16000*150-start+100))
+        self.assertIsNone(s.rewind_audio())
+        for seconds in (30,60,120):
+            s.options["rewind"]=seconds
+            at,clip=s.rewind_audio()
+            self.assertEqual(at,150-seconds)
+            self.assertEqual(len(clip),16000*seconds)
+        s.pause()
+        self.assertIsNone(s.rewind_audio())
+        s.resume()
+        self.assertIsNone(s.rewind_audio())
+        s.recorder.sample_count.return_value+=32000
+        s.recorder.snapshot.side_effect=lambda start:(None,None,np.zeros(32000))
+        self.assertEqual(s.rewind_audio()[0],150)
+
+    def test_video_sidebar_and_visual_selection(self):
+        from meetings.enrich import representative
+        from PIL import ImageDraw
+        keeper=screen.ScreenshotKeeper(self.folder,0,{"video_like":True})
+        keeper.clock=Mock(side_effect=[0,60,120])
+        image=Image.new("RGB",(960,540),"white")
+        self.assertIsNotNone(keeper.consider(image,"change"))
+        ImageDraw.Draw(image).rectangle((780,0,960,540),fill="black")
+        self.assertIsNone(keeper.consider(image,"change"))
+        ImageDraw.Draw(image).rectangle((50,140,600,500),fill="blue")
+        self.assertIsNotNone(keeper.consider(image,"change"))
+        shots=[dict(time=0,fingerprint="000"),dict(time=3,fingerprint="111"),
+               dict(time=8,reason="bookmark",fingerprint="000")]
+        self.assertEqual([r["time"] for r in representative(shots,2)],[8,3])
+        aligned=screen.attach_shot_context([dict(time=4)],[dict(start=0,end=3,text="Previous"),dict(start=4,end=6,text="Now")])
+        self.assertEqual(aligned[0]["speech"],"Now")
+
+    def test_memory_spans_library_and_keeps_source_id(self):
+        from meetings import memory, semantic
+        store.write_json(self.folder/"transcript.json",self.rows)
+        for i in range(14):
+            d=store.new_meeting_dir("ZZZ"+str(i))
+            store.write_json(d/"meeting.json",dict(title="Other"))
+            store.write_json(d/"transcript.json",[dict(start=0,text="Discuss other items",end=4)])
+        with patch.object(semantic,"vector",return_value=None),patch.object(intelligence,"claims",
+                return_value=[dict(source=0,text="Monday")]):
+            reply,rows=memory.answer("draft")
+        self.assertIn("[1] Example",reply)
+        self.assertIn("Send the draft on Monday",reply)
+        self.assertEqual(rows[0]["folder"],self.folder)
+
+    def test_digest_filters_and_study_cards(self):
+        from meetings import memory
+        meta=dict(title="Planning",started="2026-10-10 15:10",tags=["Orchard","favorite"],
+                  moments=[dict(time=20,text="Check the draft",kind="note")])
+        store.write_json(self.meta,meta)
+        rows=[dict(start=0,end=4,text="We agreed to launch Friday.",speaker="Sam"),
+              dict(start=30,end=35,text="Select the button marked Publish.",speaker="Lee")]
+        store.write_json(self.folder/"transcript.json",rows)
+        summary,items=memory.digest("2026-10-10","orchard")
+        self.assertIn("1 decision",summary)
+        self.assertEqual([r["speaker"] for r in items],["Decision","My note"])
+        self.assertFalse(memory.digest("2026-10-11")[1])
+        self.assertFalse(memory.digest(project="Other")[1])
+        view=dict(segments=rows,shots=[dict(time=31)])
+        self.assertEqual(memory.guide(view,False)[0][-1],0)
+        self.assertEqual(memory.guide(view,True)[0][2],"Friday")
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

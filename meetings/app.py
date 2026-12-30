@@ -406,6 +406,12 @@ class MainWindow(Review, Workspace, QMainWindow):
         modes = FlowLayout()
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
+        self.auto_mode = QPushButton("Auto")
+        self.auto_mode.setObjectName("chip")
+        self.auto_mode.setCheckable(True)
+        self.auto_mode.clicked.connect(lambda: self._set_mode("Auto"))
+        self.mode_group.addButton(self.auto_mode)
+        modes.addWidget(self.auto_mode)
         for name, hint in MODES:
             button = QPushButton(name)
             button.setObjectName("chip")
@@ -580,10 +586,24 @@ class MainWindow(Review, Workspace, QMainWindow):
         more.addWidget(self.capture_keep_audio)
         more.addWidget(self.capture_hud)
         more.addWidget(self.capture_ai)
-        self.single_voice = QCheckBox("One narrator in app audio (keep one speaker label)")
-        more.addWidget(self.single_voice)
+        self.speaker_limit = QComboBox()
+        self.speaker_limit.addItem("App speakers · detect automatically", 0)
+        for count in range(1,9):
+            self.speaker_limit.addItem("One narrator" if count==1 else f"Up to {count} app speakers", count)
+        self.speaker_limit.setToolTip("Speaker limit for app audio. Your microphone is separate.")
+        more.addWidget(self.speaker_limit)
+        self.rewind = QComboBox()
+        self.rewind.addItem("Time machine · off", 0)
+        for seconds in (30,60,120):
+            self.rewind.addItem(f"Time machine · save last {seconds}s of audio",seconds)
+        self.rewind.setToolTip("During recording only. Export recent audio as a separate unprotected WAV file.")
+        more.addWidget(self.rewind)
+        self.capture_project = QLineEdit()
+        self.capture_project.setMaxLength(48)
+        self.capture_project.setPlaceholderText("Project tag (optional) · group recordings in Memory")
+        more.addWidget(self.capture_project)
         self.match_voices = QCheckBox("Match saved voices for this recording (with permission)")
-        self.single_voice.toggled.connect(lambda checked:self.match_voices.setEnabled(not checked))
+        self.speaker_limit.currentIndexChanged.connect(lambda i:self.match_voices.setEnabled(i!=1))
         more.addWidget(self.match_voices)
         self.capture_style = QComboBox()
         self.capture_style.addItems(list(STYLES))
@@ -624,7 +644,13 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.record_banner = QLabel("Recording")
         self.record_banner.setObjectName("recordPill")
         pill_row.addWidget(self.record_banner)
-        pill_row.addStretch(1)
+        self.health_label = QLabel()
+        self.health_label.setWordWrap(True)
+        pill_row.addWidget(self.health_label,1)
+        self.rewind_btn = QPushButton()
+        self.rewind_btn.hide()
+        self.rewind_btn.clicked.connect(self._save_rewind)
+        pill_row.addWidget(self.rewind_btn)
         self.record_target = QLabel("")
         self.record_target.setObjectName("muted")
         self.record_target.setWordWrap(True)
@@ -661,7 +687,20 @@ class MainWindow(Review, Workspace, QMainWindow):
         action_card.setObjectName("card")
         action_layout = QVBoxLayout(action_card)
         action_layout.setContentsMargins(14, 12, 14, 12)
-        action_title = QLabel("Catch up")
+        action_title = QLabel("Assistant")
+        action_layout.addWidget(action_title)
+        action_layout.addWidget(self._ask_tab())
+        toggle = QPushButton("Live recap and reminders")
+        toggle.setCheckable(True)
+        toggle.setObjectName("chip")
+        action_layout.addWidget(toggle)
+        recap = QWidget()
+        recap.hide()
+        toggle.toggled.connect(recap.setVisible)
+        action_layout.addWidget(recap)
+        action_layout.addStretch()
+        action_layout = QVBoxLayout(recap)
+        action_layout.setContentsMargins(0,0,0,0)
         action_title.setObjectName("cardTitle")
         self.mind_status = QLabel("Waiting for speech. A short recap will appear here.")
         self.mind_status.setObjectName("muted")
@@ -690,7 +729,6 @@ class MainWindow(Review, Workspace, QMainWindow):
         more_actions.setMenu(menu)
         actions.addWidget(more_actions)
         self.include_shot = QCheckBox("Attach a screenshot when saving a recap or reminder")
-        action_layout.addWidget(action_title)
         action_layout.addWidget(self.mind_status)
         action_layout.addWidget(self.topic_list)
         self.live_depth_box = QComboBox()
@@ -736,6 +774,9 @@ class MainWindow(Review, Workspace, QMainWindow):
         voice_row.addStretch()
         self.remember_voice = QPushButton("Remember voice…")
         self.remember_voice.clicked.connect(self._remember_voice)
+        self.fix_voice = QPushButton("Correct speaker")
+        self.fix_voice.clicked.connect(self._correct_speaker)
+        voice_row.addWidget(self.fix_voice)
         voice_row.addWidget(self.remember_voice)
         side_layout.addLayout(voice_row)
         side_layout.addWidget(self.live_status)
@@ -765,7 +806,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         actions_scroll.setWidget(action_card)
         self.live_tabs.addTab(side, "Transcript")
         self.live_tabs.addTab(self.record_splitter, "Screen")
-        self.live_tabs.addTab(actions_scroll, "Recap")
+        self.live_tabs.addTab(actions_scroll, "Assistant")
         manual = QWidget()
         manual_layout = QVBoxLayout(manual)
         self.manual_note = QTextEdit()
@@ -775,7 +816,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         save_note.clicked.connect(self._save_moment)
         manual_layout.addWidget(save_note)
         self.live_tabs.addTab(manual, "My notes")
-        self.live_tabs.addTab(self._ask_tab(), "Ask live")
+
         self.live_tabs.tabBar().setUsesScrollButtons(True)
         layout.addWidget(self.live_tabs, 1)
 
@@ -837,6 +878,11 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.library_path.setObjectName("muted")
         self.library_path.setWordWrap(True)
         self.library_path.setToolTip(str(DATA_ROOT))
+        memory_btn = QPushButton("Memory")
+        memory_btn.setObjectName("primary")
+        memory_btn.setToolTip("Ask across recordings, review a day or explore projects")
+        memory_btn.clicked.connect(self._explore_memory)
+        header.addWidget(memory_btn)
         for caption, fn in (("Ask results", self._ask_results), ("Import", self._import), ("Trash", self._trash)):
             button = QPushButton(caption)
             button.clicked.connect(fn)
@@ -1225,6 +1271,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.mode = name
         for choice in self.mode_group.buttons():
             choice.setChecked(choice.text() == name)
+        if name == "Auto":
+            self.mode_hint.setText("Match the window to a recording style. Your sources stay unchanged.")
+            self._refresh_capture_summary()
+            return
         hint = next(text for mode, text in MODES if mode == name)
         self.mode_hint.setText(hint)
         for button in (self.source_mic, self.source_app, self.source_screen, self.source_shots):
@@ -1298,6 +1348,22 @@ class MainWindow(Review, Workspace, QMainWindow):
         self._refresh_capture_summary()
         self._suggest_window_mode()
 
+    def _explore_memory(self,checked=False,*,daily=False):
+        if self.session or self._busy:
+            self.set_status("Finish the current capture or task before searching memory.")
+            return
+        from .explore import Explore
+        dialog = Explore(self)
+        if daily:
+            dialog.mode.setCurrentIndex(1)
+        if dialog.exec() and dialog.selection:
+            row = dialog.selection
+            self._memory_jump = row["folder"],row["start"]
+            self.library_search_timer.stop()
+            self._show_page(1)
+            self._open_related(row["folder"])
+        dialog.deleteLater()
+
     def refresh_library(self, *args, force=True) -> None:
         if not hasattr(self, "library_list"):
             return
@@ -1359,6 +1425,12 @@ class MainWindow(Review, Workspace, QMainWindow):
             folder = Path(self.library_list.currentItem().data(Qt.UserRole))
             if folder != self._library_folder:
                 self._render_library_view(folder)
+        if getattr(self,"_memory_jump",None):
+            folder,t = self._memory_jump
+            self._memory_jump = None
+            if folder == self._selected_library_folder():
+                self.library_find.clear()
+                QTimer.singleShot(0,lambda: self._jump(t) if folder == self._selected_library_folder() else None)
         if not self.library_list.count():
             if self._audio_player:
                 self._audio_player.stop()
@@ -1398,17 +1470,19 @@ class MainWindow(Review, Workspace, QMainWindow):
             sources.append("audio from the app process tree (may include other tabs)")
         if capture_screen:
             sources.append("screenshots of that window")
+        mode = self._active_mode()
         use_context = capture_screen and self.screen_context.isChecked()
-        match = bool(capture_app and self.settings["speaker_labels"] and self.match_voices.isChecked() and not self.single_voice.isChecked())
+        match = bool(capture_app and self.settings["speaker_labels"] and self.match_voices.isChecked() and self.speaker_limit.currentData()!=1)
         temporary = self.settings["temporary_audio"] and not self.settings["keep_audio"]
         consent = QMessageBox.question(
             self,
             "Recording consent",
-            "Momento will capture " + ", ".join(sources) + ".\n\n"
+            f"{mode} · Momento will capture " + ", ".join(sources) + ".\n\n"
             + (f"Window: {window.label}\n" if window else "")
             + ("Keep recovery audio for 24 hours from start. Cleanup on expiry or next launch.\n" if temporary else "Keep replay audio.\n" if self.settings["keep_audio"] else "Delete temporary audio after processing, even if transcription fails.\n")
             + ("Local AI will describe up to six screenshots.\n" if capture_screen and self.settings.get("describe_images") else "")
             + ("Live screen context uses local OCR and Ollama on the selected window, including visible private details. Context stays in memory unless you save a moment. Screenshot settings are separate.\n" if use_context else "")
+            + (f"Time machine lets you export up to {self.rewind.currentData()}s of recent audio as an unprotected WAV that survives audio deletion.\n" if self.rewind.currentData() else "")
             + ("Compare app voices to saved profiles. Confirm permission. Suggested names appear in saved transcripts.\n" if match else "")
             + "Saved text and screenshots stay on this computer. Obtain consent from everyone.\n\nStart capture?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
@@ -1445,13 +1519,16 @@ class MainWindow(Review, Workspace, QMainWindow):
             options={
                 "title": title,
                 "auto_title": not self.title_edit.text().strip(),
-                "single_voice": self.single_voice.isChecked(),
+                "single_voice": self.speaker_limit.currentData()==1,
+                "expected_speakers": self.speaker_limit.currentData(),
+                "project": self.capture_project.text().strip(),
+                "rewind": self.rewind.currentData(),
                 "screen_context": use_context,
                 "match_voices": match,
                 "smart_frames": self.settings["smart_frames"],
                 "summary_style": self.capture_style.currentText(),
                 "describe_images": self.settings.get("describe_images", False),
-                "mode": self.mode,
+                "mode": mode,
                 "keep_audio": self.settings["keep_audio"] or temporary,
                 "temporary_audio": temporary,
                 "note_focus": self.settings["note_focus"],
@@ -1492,17 +1569,25 @@ class MainWindow(Review, Workspace, QMainWindow):
         if capture_screen:
             source_bits.append("Screen")
         target = window.label if window else "No window"
-        self.record_target.setText(f"{self.mode} · {target} · {' + '.join(source_bits)}")
+        self.record_target.setText(f"{mode} · {target} · {' + '.join(source_bits)}")
         self._set_recording_ui(True)
         self.screen_context.setChecked(False)
         self.match_voices.setChecked(False)
-        self.remember_voice.setVisible(bool(capture_app and self.settings["speaker_labels"] and self.settings["live_captions"] and not self.single_voice.isChecked()))
+        self.remember_voice.setVisible(bool(capture_app and self.settings["speaker_labels"] and self.settings["live_captions"] and self.speaker_limit.currentData()!=1))
+        self.fix_voice.setVisible(bool(self.settings["speaker_labels"] and self.settings["live_captions"]))
+        self.live_reply.setPlaceholderText("Your recap will appear as people speak.")
+        self.live_depth_box.setCurrentIndex(0)
+        self.health_label.clear()
+        self._last_sound = 0
+        self.rewind_btn.setVisible(bool(self.rewind.currentData()))
+        self.rewind_btn.setText(f"Save last {self.rewind.currentData()}s")
         self.question.clear()
         self.question.setEnabled(True)
         self.send_question.setEnabled(True)
         self.live_reply.clear()
         self.pin_answer.setEnabled(False)
-        self.live_tabs.setTabEnabled(4,self.settings["live_captions"] or use_context)
+        self.live_tabs.setTabEnabled(2,self.settings["live_captions"] or use_context)
+        self._assistant_mode(mode,use_context)
         self.context_panel.setVisible(use_context)
         self.ask_frame.setEnabled(True)
         self.ask_frame.setVisible(use_context)
@@ -1551,6 +1636,48 @@ class MainWindow(Review, Workspace, QMainWindow):
             self._live_preview_pix = QPixmap()
             self.live_preview.setText("Paused")
 
+    def _save_rewind(self):
+        session = self.session
+        clip = session.rewind_audio() if session and not self._busy else None
+        if clip is None:
+            self.set_status("Wait for a second of audio after starting or resuming.")
+            return
+        start, data = clip
+        path, _ = QFileDialog.getSaveFileName(self,"Export unprotected audio · kept separately",
+            f"Momento-{int(start)}s.wav","Wave audio (*.wav)")
+        if not path:
+            return
+        from .audio import write_wav
+        try:
+            write_wav(Path(path),data)
+            if self.session is session and session.running and not self._busy:
+                session.add_moment("note", f"Saved {len(data)/16000:.0f}s audio clip separately",when=start)
+            self.set_status("Audio clip exported.")
+        except OSError as exc:
+            QMessageBox.warning(self,"Audio clip",str(exc))
+
+    def _correct_speaker(self):
+        from .timeline import parse_live_lines
+        session = self.session
+        if not session or self._busy:
+            return
+        names = speaker_names(parse_live_lines("\n".join(session.live_lines)))
+        if not names:
+            self.set_status("Wait for a speaker label first.")
+            return
+        old,ok = QInputDialog.getItem(self,"Correct speaker","Change all turns from",names,0,False)
+        if not ok:
+            return
+        target,ok = QInputDialog.getItem(self,"Rename or merge",
+            "Enter a name or select another speaker. Final audio is matched by time. Review after Stop.",
+            [old]+[n for n in names if n!=old],0,True)
+        target = target.strip()
+        if ok and target and target!=old and self.session is session and session.running and not self._busy:
+            if len(target)>40 or any(c in target for c in ":[]\r\n"):
+                QMessageBox.warning(self,"Speaker","Use a short name without brackets or colons.")
+                return
+            session.correct_name(old,target)
+
     def bookmark(self) -> None:
         if self.session and not self._busy:
             shot = self.session.bookmark()
@@ -1595,9 +1722,14 @@ class MainWindow(Review, Workspace, QMainWindow):
             self.chrome_hint.setVisible(chrome)
             if chrome:
                 self.chrome_hint.setText("Chrome app audio and screenshots can include other tabs. OCR focuses on the video or page area.")
-        title = (window.title if window else "").lower()
-        if any(token in title for token in ("youtube", "vimeo", "twitch")) and hasattr(self, "single_voice"):
-            self.single_voice.setChecked(True)
+        self._refresh_capture_summary()
+
+    def _active_mode(self):
+        if self.mode != "Auto":
+            return self.mode
+        from .companion import suggest
+        w = self._selected_window() if self._needs_window() else None
+        return suggest(w.title if w else "", (w.exe or "") if w else "", not self._needs_window())
 
     def _select_live_outline(self, index):
         self.live_scope = ("topic", "whole", "thought")[index] if index < 3 else "topic"
@@ -1637,6 +1769,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.live_result.setPlainText(text)
         method = (f"AI recap through caption {state.get('ai_coverage', 0)} of {len(state.get('lines', []))}"
                   if state.get("ai_ready") else "Caption excerpts")
+        if not self.live_reply.toPlainText() and text:
+            self.live_reply.setPlaceholderText(text[:440])
         self.mind_status.setText(f"{method}   ·   Saved recaps appear in Library → Marked moments.")
 
     def run_live_action(self, kind: str) -> None:
@@ -1716,6 +1850,13 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.session.request_stop()
         self.context_body.clear()
         self.live_reply.clear()
+        self.fix_voice.setVisible(bool(self.settings["speaker_labels"] and self.settings["live_captions"]))
+        self.live_reply.setPlaceholderText("Your recap will appear as people speak.")
+        self.live_depth_box.setCurrentIndex(0)
+        self.health_label.clear()
+        self._last_sound = 0
+        self.rewind_btn.setVisible(bool(self.rewind.currentData()))
+        self.rewind_btn.setText(f"Save last {self.rewind.currentData()}s")
         self.question.clear()
         self.nav_capture.setText("Capture")
         if self._listener:
@@ -1788,9 +1929,11 @@ class MainWindow(Review, Workspace, QMainWindow):
 
         if isinstance(payload, dict):
             lines = list(payload.get("lines") or [])
+            uncertain = set(payload.get("uncertain",[]))
             draft_from = float(payload.get("draft_from") or 0)
         else:
             lines = [str(payload)]
+            uncertain = set()
             draft_from = 0.0
         bar = self.transcript.verticalScrollBar()
         pos=bar.value()
@@ -1803,6 +1946,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         current_start = 0
         current_parts: list[str] = []
         current_draft = False
+        current_uncertain = False
 
         def flush() -> None:
             if not current_parts:
@@ -1811,7 +1955,9 @@ class MainWindow(Review, Workspace, QMainWindow):
             body = escape(" ".join(current_parts))
             label = escape(current_speaker or "Voice")
             color = "#56675f" if current_draft else "#173b32"
-            suffix = " · draft" if current_draft else ""
+            suffix = " · draft" if current_draft else " · check wording" if current_uncertain else ""
+            if current_uncertain:
+                color = "#93410d"
             blocks.append(
                 f"<p style='margin:0 0 14px 0; color:{color};'><b>{label}</b> &nbsp; <small>{stamp}{suffix}</small><br>{body}</p>"
             )
@@ -1820,7 +1966,8 @@ class MainWindow(Review, Workspace, QMainWindow):
             row = parse_caption(line)
             speaker = row["speaker"]
             draft = row["time"] + 0.01 >= draft_from
-            same = current_parts and current_speaker == speaker and row["time"] - current_start < 14 and current_draft == draft
+            check = row["time"] in uncertain
+            same = current_uncertain == check and current_parts and current_speaker == speaker and row["time"] - current_start < 14 and current_draft == draft
             if same:
                 current_parts.append(row["text"])
                 continue
@@ -1829,6 +1976,7 @@ class MainWindow(Review, Workspace, QMainWindow):
             current_start = row["time"]
             current_parts = [row["text"]]
             current_draft = draft
+            current_uncertain = check
         flush()
         self.transcript.setHtml("".join(blocks) or "")
         bar = self.transcript.verticalScrollBar()
@@ -1872,7 +2020,9 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.library_search.clear()
         self.library_mode.setCurrentIndex(0)
         self.title_edit.clear()
-        self.single_voice.setChecked(False)
+        self.speaker_limit.setCurrentIndex(0)
+        self.rewind.setCurrentIndex(0)
+        self.capture_project.clear()
         self.capture_style.setCurrentText(self.settings["summary_style"])
         self.transcript.clear()
         self.shots.clear()
@@ -1958,6 +2108,14 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.hud.clock.setText(stamp)
         self._refresh_context()
         mic, app = self.session.levels()
+        from .companion import health
+        peak = max(mic,app)
+        if peak >= .03 or self.session.paused:
+            self._last_sound = seconds
+        message, alert = health(self.session,warning,peak,seconds-getattr(self,"_last_sound",0))
+        self.health_label.setText(message)
+        self.health_label.setStyleSheet("color:#a34813;font-weight:600" if alert else "color:#356054")
+        self.rewind_btn.setEnabled(not self.session.paused and seconds>=1)
         self.mic_meter.setValue(int(mic * 100))
         self.app_meter.setValue(int(app * 100))
         if (
@@ -2082,7 +2240,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         token = self._thumb_token
         self._clear_library_view()
         title = QLabel(details["title"])
-        title.setObjectName("cardTitle")
+        title.setTextFormat(Qt.PlainText)
+        title.setObjectName("pageTitle")
         title.setWordWrap(True)
         self.library_layout.addWidget(title)
         meta = " · ".join(
@@ -2099,7 +2258,21 @@ class MainWindow(Review, Workspace, QMainWindow):
         meta_label = QLabel(meta)
         meta_label.setObjectName("muted")
         meta_label.setWordWrap(True)
+        speakers = speaker_names(view["segments"])
+        if speakers:
+            meta_label.setText(meta+"  ·  "+str(len(speakers))+" speaker labels")
+        tags = [t for t in view["meta"].get("tags",[]) if t.casefold()!="favorite"]
+        if tags:
+            meta_label.setTextFormat(Qt.PlainText)
+            meta_label.setText(meta_label.text()+"  ·  "+", ".join(tags))
         self.library_layout.addWidget(meta_label)
+        key = next((h for h in view["meta"].get("highlights",[]) if h.get("kind") in ("Decision","Finding","Action")),None)
+        if key and not view["meta"].get("notes_stale"):
+            lead = QPushButton(f'{key["kind"]}  ·  {_clock_label(key["time"])}    {key["text"][:75]}')
+            lead.setToolTip(key["text"])
+            lead.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
+            lead.clicked.connect(lambda: self._jump(key["time"]))
+            self.library_layout.addWidget(lead)
         self.library_find = QLineEdit()
         self.library_find.setPlaceholderText("Find in transcript or screen text · Enter for next")
         self.library_find.textChanged.connect(self._filter_library_chapters)
@@ -2109,11 +2282,17 @@ class MainWindow(Review, Workspace, QMainWindow):
         from .insights import align
         align(view)
         self.review_mode = QComboBox()
-        self.review_mode.addItems(["Conversation","Summary & notes"])
+        self.review_mode.addItems(["Conversation","Summary & notes","Tutorial","Study cards"])
         tools = QHBoxLayout()
         tools.addWidget(self.review_mode)
         tools.addWidget(self.library_find,1)
+        if speakers:
+            fix = QPushButton("Edit speakers")
+            fix.clicked.connect(self._edit_library_transcript)
+            tools.addWidget(fix)
         self.library_layout.addLayout(tools)
+        self.guide_panels = {}
+        self.guide_slot = self.library_layout.count()
         overview_start = self.library_layout.count()
         self._receipt(view)
         sections = view.get("sections") or {}
@@ -2219,11 +2398,27 @@ class MainWindow(Review, Workspace, QMainWindow):
             self.library_layout.addWidget(card)
         self.library_layout.addStretch(1)
         self.review_mode.currentIndexChanged.connect(self._review_section)
-        self.review_mode.setCurrentIndex(0 if view["chapters"] else 1)
+        default = {"Screen review":2,"Lecture":3}.get(view["meta"].get("mode"),0)
+        if default:
+            from .memory import guide
+            if not guide(view,default==3):
+                default = 0
+        self.review_mode.setCurrentIndex(default if view["chapters"] else 1)
         self._review_section(self.review_mode.currentIndex())
         self._load_library_thumbs(token, view["shots"])
 
     def _review_section(self,index):
+        if index>=2 and index not in self.guide_panels:
+            from .explore import guide_panel
+            panel = guide_panel(self,self._library_view,index==3)
+            self.guide_panels[index] = panel
+            self.library_layout.insertWidget(self.guide_slot,panel)
+        for i,panel in self.guide_panels.items():
+            panel.setVisible(index==i)
+        if self.strip is not None:
+            self.strip.setVisible(index<2)
+            self.timeline_header.setVisible(index<2)
+        self.library_preview.verticalScrollBar().setValue(0)
         for widget in self.overview_widgets:
             if widget:
                 widget.setVisible(index==1)
@@ -2827,6 +3022,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.refresh_btn.setVisible(need_window)
         self.source_shots.setEnabled(self.source_screen.isChecked())
         self.screen_context.setEnabled(self.source_screen.isChecked())
+        if hasattr(self,"speaker_limit"):
+            self.speaker_limit.setEnabled(self.source_app.isChecked() and self.settings.get("speaker_labels",True))
         if not self.source_screen.isChecked():
             self.screen_context.setChecked(False)
         self.preflight_display.hide()
@@ -2857,7 +3054,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         privacy = "Keep replay audio" if self.settings["keep_audio"] else "24-hour recovery" if self.settings["temporary_audio"] else "Delete audio after processing"
         live = "Captions off" if not self.settings.get("live_captions", True) else f"Captions on {self.speech_device}"
         speakers = "Speakers on" if self.settings.get("speaker_labels", True) else "Speakers off"
-        self.capture_summary.setText(f"{self.mode}  ·  {target}")
+        mode = self._active_mode()
+        if self.mode == "Auto":
+            self.mode_hint.setText(f"Auto selected {mode}. Sources stay as shown. Choose a preset to override.")
+        self.capture_summary.setText(f"{mode}  ·  {target}")
         if self.banner.text() in ("Ready", "Choose a window", "Choose audio"):
             self.banner.setText("Choose audio" if not bits else "Choose a window" if self._needs_window() and not window else "Ready")
         if hasattr(self, "start_btn") and not self.session and not self._busy:

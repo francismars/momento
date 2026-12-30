@@ -1,0 +1,208 @@
+"""Library questions, project digests and source-linked learning views."""
+import threading
+from PySide6.QtCore import Qt, QDate, Signal
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QComboBox,
+    QDateEdit,QListWidget,QListWidgetItem,QPushButton,QTextEdit,QWidget,QFrame)
+from . import memory
+
+
+class Explore(QDialog):
+    ready = Signal(int,object)
+
+    def __init__(self,parent):
+        super().__init__(parent)
+        self.setWindowTitle("Memory · saved recordings")
+        self.resize(760,590)
+        self.ticket = 0
+        self.finished.connect(self.invalidate)
+        self.selection = None
+        self.rows = []
+        layout = QVBoxLayout(self)
+        filters = QHBoxLayout()
+        self.mode = QComboBox()
+        self.mode.addItems(["Ask memory","Daily digest","Project timeline"])
+        self.day = QDateEdit(QDate.currentDate())
+        self.day.setCalendarPopup(True)
+        self.day.setDisplayFormat("dd MMM yyyy")
+        self.project = QComboBox()
+        self.project.addItem("All projects","")
+        self.project.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.project.setMinimumContentsLength(14)
+        for w in (self.mode,self.day,self.project):
+            filters.addWidget(w)
+        layout.addLayout(filters)
+        hint = QLabel("Search saved recordings across the Library. Add tags via Organize to group recordings by project.")
+        hint.setWordWrap(True)
+        hint.setObjectName("muted")
+        layout.addWidget(hint)
+        row = QHBoxLayout()
+        self.question = QLineEdit()
+        self.question.setPlaceholderText("What did we decide about the release?")
+        self.question.setMaxLength(400)
+        self.question.returnPressed.connect(self.run)
+        row.addWidget(self.question,1)
+        self.go = QPushButton("Ask")
+        self.go.clicked.connect(self.run)
+        row.addWidget(self.go)
+        layout.addLayout(row)
+        self.body = QTextEdit()
+        self.body.setReadOnly(True)
+        self.body.setPlaceholderText("Answers reference numbered sources. Double-click a source to review it.")
+        layout.addWidget(self.body,1)
+        self.list = QListWidget()
+        self.list.setWordWrap(True)
+        self.list.itemActivated.connect(self.open_item)
+        layout.addWidget(self.list,2)
+        footer = QHBoxLayout()
+        copy = QPushButton("Copy with sources")
+        copy.clicked.connect(self.copy)
+        footer.addWidget(copy)
+        self.open_btn = QPushButton("Open at timestamp")
+        self.open_btn.clicked.connect(self.open_item)
+        footer.addWidget(self.open_btn)
+        layout.addLayout(footer)
+        for control in (self.go,copy,self.open_btn):
+            control.setAutoDefault(False)
+        self.ready.connect(self.display)
+        self.mode.currentIndexChanged.connect(self.change)
+        self.project.currentIndexChanged.connect(self.change)
+        self.day.dateChanged.connect(self.change)
+        self.question.textEdited.connect(self.change)
+        self.change()
+        def tags():
+            try:
+                values = sorted({t for _,m,_ in memory.recordings() for t in memory.projects(m)},key=str.casefold)
+                self.ready.emit(-1,values)
+            except RuntimeError:
+                pass
+        threading.Thread(target=tags,daemon=True).start()
+
+    def invalidate(self,*_):
+        self.ticket+=1
+
+    def change(self,*_):
+        self.ticket+=1
+        self.body.clear()
+        self.list.clear()
+        self.rows = []
+        self.open_btn.setEnabled(False)
+        index = self.mode.currentIndex()
+        self.day.setVisible(index==1)
+        self.question.setVisible(index==0)
+        self.question.setEnabled(index==0)
+        self.go.setText(["Ask","Refresh digest","Refresh timeline"][index])
+        self.go.setEnabled(True)
+        if index:
+            self.run()
+
+    def run(self):
+        if not self.go.isEnabled():
+            return
+        index = self.mode.currentIndex()
+        text = self.question.text().strip()
+        if not index and not text:
+            self.question.setFocus()
+            return
+        day = self.day.date().toString("yyyy-MM-dd") if index==1 else ""
+        project = self.project.currentData()
+        self.ticket+=1
+        ticket = self.ticket
+        self.go.setEnabled(False)
+        self.body.setPlainText("Checking saved sources on this device…")
+        self.list.clear()
+        self.rows = []
+        self.open_btn.setEnabled(False)
+        def work():
+            try:
+                data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket)
+            except Exception:
+                data = ("Unable to read the selected recordings.",[])
+            try:
+                self.ready.emit(ticket,data)
+            except RuntimeError:
+                pass
+        threading.Thread(target=work,daemon=True).start()
+
+    def display(self,ticket,data):
+        if ticket==-1:
+            for tag in data:
+                self.project.addItem(tag,tag)
+            return
+        if ticket!=self.ticket:
+            return
+        self.go.setEnabled(True)
+        summary,self.rows = data
+        self.body.setPlainText(summary)
+        self.body.setMaximumHeight(175 if self.mode.currentIndex() else 300)
+        for i,r in enumerate(self.rows,1):
+            item = QListWidgetItem(f'[{i}]  {r["date"]}   ·   {r["title"]}   ·   {memory.clock(r["start"])}   ·   {r.get("speaker","")}\n{r["text"][:300]}')
+            item.setToolTip(r["text"])
+            self.list.addItem(item)
+        if self.rows:
+            self.list.setCurrentRow(0)
+            self.open_btn.setEnabled(True)
+
+    def open_item(self,*_):
+        i = self.list.currentRow()
+        if 0<=i<len(self.rows):
+            self.selection = self.rows[i]
+            self.accept()
+
+    def copy(self):
+        text = self.body.toPlainText()
+        for i,r in enumerate(self.rows,1):
+            text+=f'\n\n[{i}] {r["title"]} · {r["date"]} · {memory.clock(r["start"])}\n{r["text"]}'
+        self.parent()._copy_text(text)
+
+
+def guide_panel(owner,view,study):
+    panel = QWidget()
+    layout = QVBoxLayout(panel)
+    layout.setContentsMargins(0,0,0,0)
+    examples = memory.guide(view,study)
+    header = QHBoxLayout()
+    label = QLabel("Recall practice" if study else "Walkthrough")
+    label.setObjectName("cardTitle")
+    header.addWidget(label,1)
+    layout.addLayout(header)
+    if not examples:
+        layout.addWidget(QLabel("No study sentences found." if study else "No instructions or described frames found."))
+        return panel
+    copy = QPushButton("Copy cards" if study else "Copy guide")
+    copy.clicked.connect(lambda: owner._copy_text("\n\n".join(
+        f"{i}. [{memory.clock(t)}] {p}"+(f"\n{a}" if study else "") for i,(t,p,a,_) in enumerate(examples,1))))
+    header.addWidget(copy)
+    for i,(t,prompt,answer,frame) in enumerate(examples,1):
+        card = QFrame()
+        card.setObjectName("speechCard")
+        block = QVBoxLayout(card)
+        top = QHBoxLayout()
+        jump = QPushButton(f"{i:02}   ·   {memory.clock(t)}")
+        jump.clicked.connect(lambda _,t=t: owner._jump(t))
+        top.addWidget(jump)
+        top.addStretch()
+        if frame is not None:
+            image = QPushButton("View frame")
+            image.clicked.connect(lambda _,i=frame: owner._open_library_shot(i))
+            top.addWidget(image)
+        if study:
+            reveal = QPushButton("Reveal answer")
+            reveal.setCheckable(True)
+            reveal.toggled.connect(lambda checked,b=reveal,a=answer: b.setText(a if checked else "Reveal answer"))
+            top.addWidget(reveal)
+        block.addLayout(top)
+        content = QLabel(prompt)
+        content.setTextFormat(Qt.PlainText)
+        content.setWordWrap(True)
+        content.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        block.addWidget(content)
+        if frame is not None and not study:
+            description = view["shots"][frame].get("description")
+            if description and description != prompt:
+                detail = QLabel("On screen · "+description)
+                detail.setTextFormat(Qt.PlainText)
+                detail.setWordWrap(True)
+                detail.setObjectName("muted")
+                block.addWidget(detail)
+        layout.addWidget(card)
+    return panel

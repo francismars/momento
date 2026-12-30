@@ -71,6 +71,8 @@ class Workspace:
         layout.addWidget(hero)
         title = QHBoxLayout()
         title.addWidget(label("Recent captures", "cardTitle"), 1)
+        title.addWidget(button("Today’s digest", lambda: self._explore_memory(daily=True)))
+        title.addWidget(button("Ask memory", self._explore_memory))
         title.addWidget(button("View library", lambda: self._show_page(1)))
         layout.addLayout(title)
         self.recent = QListWidget()

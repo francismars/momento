@@ -27,6 +27,68 @@ class DesktopUI(unittest.TestCase):
         self.w.show()
         self.addCleanup(self.w.deleteLater)
 
+    def test_auto_and_context_preserve_privacy(self):
+        from unittest.mock import Mock
+        w=self.w
+        original=[v.isChecked() for v in (w.source_mic,w.source_app,w.source_screen,w.source_shots)]
+        w.speaker_limit.setCurrentIndex(2)
+        with patch.object(w,"_needs_window",return_value=True),patch.object(w,"_selected_window",
+                return_value=Mock(title="Interview on YouTube",exe="chrome.exe",label="Interview")):
+            w.auto_mode.click()
+            w._suggest_window_mode()
+            self.assertEqual(w._active_mode(),"Interview")
+        self.assertEqual(w.speaker_limit.currentData(),2)
+        self.assertEqual(w.rewind.currentData(),0)
+        self.assertEqual(original,[v.isChecked() for v in (w.source_mic,w.source_app,w.source_screen,w.source_shots)])
+        self.assertFalse(w.screen_context.isChecked())
+        w._assistant_mode("Screen review",True)
+        self.assertEqual(w.mode_action.text(),"Steps so far")
+        self.assertEqual(w.live_tabs.tabText(2),"Assistant")
+        w.replace_transcript(dict(lines=["[00:02] Lee: Launch Friday."],draft_from=6,uncertain=[2]))
+        self.assertIn("check wording",w.transcript.toPlainText())
+
+    def test_rewind_file_export(self):
+        from unittest.mock import Mock
+        import wave
+        w=self.w
+        w.session=Mock(running=True)
+        w.session.rewind_audio.return_value=(12,np.zeros(24000))
+        path=store.meetings_dir().parent/"sample.wav"
+        with patch.object(m.QFileDialog,"getSaveFileName",return_value=("", "")):
+            w._save_rewind()
+        w.session.add_moment.assert_not_called()
+        with patch.object(m.QFileDialog,"getSaveFileName",return_value=(str(path),"")):
+            w._save_rewind()
+        with wave.open(str(path)) as clip:
+            self.assertEqual(clip.getnframes(),24000)
+        self.assertEqual(w.session.add_moment.call_args.kwargs["when"],12)
+        w.session=None
+
+    def test_learning_views_and_digest_navigation(self):
+        from meetings.explore import Explore
+        w=self.w
+        f=store.new_meeting_dir("Test")
+        store.write_json(f/"meeting.json",dict(mode="Screen review",title="Test",started="2026-10-10 12:00",tags=["Orchard"]))
+        store.write_json(f/"transcript.json",[dict(start=12,end=16,speaker="Lee",text="Select Publish in the menu.")])
+        w._render_library_view(f)
+        self.assertEqual(w.review_mode.currentIndex(),2)
+        w.review_mode.setCurrentIndex(3)
+        reveal=next(b for b in w.guide_panels[3].findChildren(m.QPushButton) if b.text()=="Reveal answer")
+        reveal.click()
+        self.assertEqual(reveal.text(),"Publish")
+        dialog=Explore(w)
+        dialog.mode.setCurrentIndex(2)
+        for _ in range(100):
+            self.app.processEvents()
+            if dialog.rows and dialog.project.count()>1:
+                break
+            time.sleep(.01)
+        self.assertEqual(dialog.project.itemText(1),"Orchard")
+        dialog.open_item()
+        self.assertEqual(dialog.selection["folder"],f)
+        self.assertEqual(dialog.selection["start"],12)
+        dialog.deleteLater()
+
     def test_compact(self):
         self.w.resize(780, 560)
         self.w._set_recording_ui(True)
@@ -124,6 +186,7 @@ class DesktopUI(unittest.TestCase):
         w.write_notes.setChecked(False)
         w.show_hud.setChecked(False)
         w._save_settings()
+        w.capture_project.setText('Orchard')
         w.title_edit.setText('Release planning')
         class Stream:
          rate=16000
@@ -142,6 +205,7 @@ class DesktopUI(unittest.TestCase):
         with patch.object(audio,'CaptureStream',Stream),patch.object(audio.cspa,'microphone'),patch.object(session,'warmup'),patch.object(session,'transcribe_segments',return_value=[dict(start=0,end=.2,text='Sam will send the draft on Thursday.',speaker='Sam')]),patch.object(m.QMessageBox,'question',return_value=m.QMessageBox.Yes),patch.object(m.QMessageBox,'warning',side_effect=lambda *args:errors.append(args[-1])),patch.object(m.QMessageBox,'critical',side_effect=lambda *args:errors.append(args[-1])):
          w.start_btn.click()
          assert w.session, errors
+         self.assertEqual(w.session.meta["tags"],["Orchard"])
          wait(lambda: w.session.elapsed()>.25)
          w.pause_btn.click()
          assert w.session.paused

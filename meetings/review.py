@@ -73,6 +73,11 @@ class Review:
     def _ask_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0,0,0,0)
+        self.assistant_scope = QLabel("Uses recent captions and saved notes")
+        self.assistant_scope.setObjectName("muted")
+        self.assistant_scope.setWordWrap(True)
+        layout.addWidget(self.assistant_scope)
         self.question = QLineEdit()
         self.question.setMaxLength(400)
         self.question.setPlaceholderText("Ask about the conversation so far")
@@ -87,20 +92,32 @@ class Review:
         row.addWidget(self.ask_frame)
         layout.addLayout(row)
         quick = QHBoxLayout()
-        for title, prompt in [("Catch me up", "Summarize what happened in the last 90 seconds."),
-                              ("Explain that", "Explain the last point in simple terms."),
-                              ("Next steps", "What did we agree to do and who owns each action?")]:
-            quick.addWidget(btn(title,lambda _, p=prompt: self._ask_live(p)))
+        quick.addWidget(btn("Catch me up", lambda: self._ask_live("Summarize what happened in the last 90 seconds.")))
+        quick.addWidget(btn("Explain that", lambda: self._ask_live("Explain the last point in simple terms.")))
+        self.mode_action = btn("Next steps",lambda: self._ask_live(self.mode_prompt))
+        self._assistant_mode("Meeting",False)
+        quick.addWidget(self.mode_action)
         quick.addStretch()
         layout.addLayout(quick)
         self.live_reply = QTextEdit()
         self.live_reply.setReadOnly(True)
+        self.live_reply.setMinimumHeight(190)
         self.live_reply.setPlaceholderText("Local AI uses selected captions. Check the quotes before relying on an answer.")
         layout.addWidget(self.live_reply,1)
         self.pin_answer = btn("Save answer to moments",self._pin_answer)
         self.pin_answer.setEnabled(False)
         layout.addWidget(self.pin_answer,alignment=Qt.AlignLeft)
         return page
+
+    def _assistant_mode(self,mode,screen):
+        title,self.mode_prompt = {
+            "Lecture":("Key concepts","Explain the key concepts and quote the examples."),
+            "Screen review":("Steps so far","Which steps have been demonstrated, in order?"),
+            "Interview":("Key quotes","Which quotes best explain the guest's main points?"),
+            "Voice note":("Organize ideas","Group my ideas and list explicit tasks."),
+        }.get(mode,("Next steps","What did we agree to do and who owns each action?"))
+        self.mode_action.setText(title)
+        self.assistant_scope.setText("Uses captions and saved notes"+(" plus recent screen changes" if screen else "")+" · Check the quotes")
 
     def _ask_live(self, preset=None, frame=False):
         session = self.session
@@ -131,8 +148,13 @@ class Review:
                 lines = [str(line) for line in (session.live_lines or [])]
             except TypeError:
                 lines = []
+        if not frame and isinstance(getattr(session,"moments",None),list):
+            for m in session.moments[-20:]:
+                if m.get("kind") in ("personal","note") and m.get("text"):
+                    t = int(m.get("time",0))
+                    lines.append(f"[{t//60:02}:{t%60:02}] My note: "+m["text"][:500])
         if not lines and not observations and not frame:
-            self.live_reply.setPlainText("Waiting for a corrected caption. Ask live uses the 6-second pass.")
+            self.live_reply.setPlainText("Waiting for captions, a saved note or a readable screen.")
             return
         self.question.setText(text)
         self.question.setEnabled(False)
@@ -222,7 +244,9 @@ class Review:
         self.strip = None
         self.strip_icons = {}
         if events:
-            header = QHBoxLayout()
+            self.timeline_header = QWidget()
+            header = QHBoxLayout(self.timeline_header)
+            header.setContentsMargins(0,0,0,0)
             title = QLabel("Timeline")
             title.setObjectName("cardTitle")
             header.addWidget(title)
@@ -230,7 +254,7 @@ class Review:
             kinds = QComboBox()
             kinds.addItems(["All moments","Highlights","Chapters","Screenshots","Marked"])
             header.addWidget(kinds)
-            self.library_layout.addLayout(header)
+            self.library_layout.addWidget(self.timeline_header)
             strip = self.strip = QListWidget()
             strip.setFlow(QListWidget.LeftToRight)
             strip.setWrapping(False)
@@ -240,8 +264,8 @@ class Review:
             strip.setResizeMode(QListWidget.Adjust)
             strip.setHorizontalScrollMode(QListWidget.ScrollPerPixel)
             strip.setIconSize(QSize(128,72))
-            strip.setGridSize(QSize(165,154))
-            strip.setFixedHeight(184)
+            strip.setGridSize(QSize(170,134))
+            strip.setFixedHeight(160)
             strip.setWordWrap(True)
             for t,kind,text,index in events:
                 group = {"Chapter":2,"Frame":3,"Bookmark":3,"Marked":4}.get(kind,1)
