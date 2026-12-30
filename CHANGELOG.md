@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 · preview
+
+Use nearby saved scene descriptions when planning chapters. Compare adjacent screenshots in the viewer. Offer a timestamped note for a recent decision or commitment in Assistant after draft checks.
+
 ## 0.9.0 · preview
 
 Protect short drafts from changed numbers and negation. Prefer a distinct voice match at the speaker limit. Defer background vision immediately during active speech decoding and throttle unavailable model probes.

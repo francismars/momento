@@ -99,6 +99,10 @@ class Review:
         quick.addWidget(self.mode_action)
         quick.addStretch()
         layout.addLayout(quick)
+        self.suggested = btn("",self._save_suggestion)
+        self.suggested.hide()
+        self.suggestion_seen=set()
+        layout.addWidget(self.suggested)
         self.live_reply = QTextEdit()
         self.live_reply.setReadOnly(True)
         self.live_reply.setMinimumHeight(190)
@@ -108,6 +112,28 @@ class Review:
         self.pin_answer.setEnabled(False)
         layout.addWidget(self.pin_answer,alignment=Qt.AlignLeft)
         return page
+
+    def _suggest_moment(self, lines, cutoff, uncertain):
+        from .live_mind import parse_caption
+        from .insights import highlights
+        rows=[parse_caption(line) for line in lines[-24:]]
+        stable=[dict(r,start=r["time"]) for r in rows
+                if cutoff-45 <= r["time"] < cutoff and r["time"] not in uncertain]
+        self.suggestion=next((h for h in reversed(highlights(stable,[]))
+            if h["kind"] in {"Decision","Action"} and h["quote"] not in self.suggestion_seen),None)
+        self.suggested.setVisible(bool(self.suggestion))
+        if self.suggestion:
+            item=self.suggestion
+            self.suggested.setText(f"Save {item['kind'].lower()} · {item['quote'][:26]}"+("…" if len(item["quote"])>26 else ""))
+            self.suggested.setToolTip(item["quote"])
+
+    def _save_suggestion(self):
+        if self.session and self.session.running and not self.session.paused and self.suggestion:
+            item=self.suggestion
+            self.session.add_moment("note",item["quote"],when=item["time"])
+            self.suggestion_seen.add(item["quote"])
+            self.suggestion=None
+            self.suggested.hide()
 
     def _assistant_mode(self,mode,screen):
         title,self.mode_prompt = {

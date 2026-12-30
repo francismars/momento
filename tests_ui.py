@@ -150,6 +150,22 @@ class DesktopUI(unittest.TestCase):
         w.session.add_moment.assert_called_once_with("note","Marked moment",when=23)
         w.session=None
 
+    def test_suggest_only_confirmed(self):
+        from unittest.mock import Mock
+        w=self.w
+        lines=["[00:02] Lee: We agreed to launch Friday."]
+        w._suggest_moment(lines,1,set())
+        self.assertIsNone(w.suggestion)
+        w._suggest_moment(lines,5,{2})
+        self.assertIsNone(w.suggestion)
+        w._suggest_moment(lines,5,set())
+        w.session=Mock(running=True,paused=False)
+        w._save_suggestion()
+        w.session.add_moment.assert_called_once_with("note","We agreed to launch Friday.",when=2)
+        w._suggest_moment(lines,5,set())
+        self.assertIsNone(w.suggestion)
+        w.session=None
+
     def test_compact(self):
         self.w.resize(780, 560)
         self.w._set_recording_ui(True)

@@ -1992,6 +1992,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             lines = [str(payload)]
             uncertain = set()
             draft_from = 0.0
+        self._suggest_moment(lines,draft_from,uncertain)
         bar = self.transcript.verticalScrollBar()
         pos=bar.value()
         follow=bar.maximum()-pos<55
@@ -2105,6 +2106,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
 
     def _set_recording_ui(self, recording: bool) -> None:
         if recording:
+            self.suggestion_seen.clear()
+            self.suggested.hide()
             self.capture_stack.setCurrentIndex(1)
         elif self._busy and not getattr(self, "_library_retranscribe", False):
             self.capture_stack.setCurrentIndex(2)
@@ -2626,7 +2629,14 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         describe.clicked.connect(analyze)
         buttons.addWidget(describe)
         buttons.addWidget(nxt)
-        layout.addWidget(image, 1)
+        compare = QCheckBox("Compare with previous frame")
+        buttons.insertWidget(1,compare)
+        before = QLabel()
+        before.setAlignment(Qt.AlignCenter)
+        frames = QHBoxLayout()
+        frames.addWidget(before,1)
+        frames.addWidget(image,1)
+        layout.addLayout(frames,1)
         layout.addWidget(caption)
         layout.addLayout(buttons)
 
@@ -2635,7 +2645,14 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             stamp = _clock_label(shot.get("time") or 0)
             dialog.setWindowTitle(f"Screenshot {current + 1} of {len(shots)}")
             pix = pixmap_from_path(shot["path"])
-            image.setPixmap(pix.scaled(920, 520, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            compare.setEnabled(current>0)
+            paired = current>0 and compare.isChecked()
+            before.setVisible(paired)
+            if paired:
+                prior=shots[current-1]
+                before.setPixmap(pixmap_from_path(prior["path"]).scaled(450,520,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                stamp=_clock_label(prior.get("time") or 0)+"  →  "+stamp
+            image.setPixmap(pix.scaled(450 if paired else 920, 520, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             extra = shot.get("description") or shot.get("speech") or shot.get("ocr") or ""
             caption.setTextFormat(Qt.PlainText)
             caption.setText(
@@ -2648,6 +2665,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             nxt.setEnabled(current < len(shots) - 1)
             dialog._index = current
 
+        compare.toggled.connect(lambda: show(dialog._index))
         previous.clicked.connect(lambda: show(dialog._index - 1))
         nxt.clicked.connect(lambda: show(dialog._index + 1))
 

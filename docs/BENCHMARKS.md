@@ -37,3 +37,7 @@ All 68 tests passed in the provisioned workspace after adding the in-memory sear
 Synthetic caption checks passed 4/4 versus 1/4. The capped two-speaker vector sequence A, B, weak A now returns A, B, A instead of A, B, B. The regression test also checks speech priority. These fixtures do not measure word or diarization error on real audio. 82 tests passed.
 
 Public speech rerun matched the recorded reference for both labeled trials. AMI scored 29/37 and the podcast scored 132/132. No measured improvement on those trials.
+
+## 0.10.0 compared with 0.9.0
+
+A mocked one-chapter response on a two-subject example previously kept one chapter and omitted the pricing slide from the prompt. Now the corroborated spoken transition produces two chapters at 0 and 60 seconds. Added a check for uncertain and repeated suggestions. 84 tests passed. The 0.9 CORAAL rerun grouped 15 clips into 5, 3 and 7, with no identity labels for scoring.

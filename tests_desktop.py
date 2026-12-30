@@ -160,6 +160,18 @@ class Desktop(unittest.TestCase):
         with inference.decoding(),self.assertRaises(TimeoutError),inference.slot(background=True):
             pass
 
+    def test_visual_chapter_evidence(self):
+        from meetings import enrich
+        meta={"title":"Test","screenshots":[dict(time=62,description="Pricing options and annual cost")]}
+        rows=[dict(start=i*30,end=i*30+6,text=t,speaker="A") for i,t in enumerate(
+            ["Training starts today.","Review training steps.","Moving on to pricing options.","Compare annual cost."])]
+        with patch.object(enrich,"generate",return_value=dict(title="Test title",
+                chapters=[dict(row=0,title="Overview",summary="All topics")])) as gen:
+            enrich.outline(meta,rows)
+        self.assertIn("Pricing options and annual cost",gen.call_args.args[0])
+        self.assertEqual([t["start"] for t in meta["live_mind"]["topics"]],[0,60])
+        self.assertIn("pricing",meta["live_mind"]["topics"][1]["title"].lower())
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")
