@@ -14,3 +14,9 @@ Ask everyone for permission before recording or saving voice signatures. An app'
 Setup and missing-model downloads contact package and model hosts. Optional AI requests send text and sometimes pixels to the configured local Ollama service on loopback. Use trusted local models. Offline mode controls speech downloads. For strict network isolation enforce it at the operating system level. External benchmark scripts fetch public samples only when invoked.
 
 Use a protected disk. Back up profiles under the same Windows account. Test recovery before migration. Never attach a real profile, screenshot, voice signature or diagnostic archive to a public issue.
+
+## Time machine and Memory
+
+Time machine is opt-in per session and only works during active recording. The rolling buffer extends up to about two minutes in memory. An explicit export creates a separate unprotected WAV file. Pausing cuts off access to earlier samples on resume. The usual temporary audio handling still applies.
+
+Memory reads saved captures across the Library regardless of visible search filters. Project tags limit its scope. Search uses local embeddings if available. A question can send the selected excerpts to local Ollama. A digest runs without a model. Copying results includes their source excerpts on the system clipboard.

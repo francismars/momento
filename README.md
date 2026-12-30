@@ -1,10 +1,10 @@
-# Momento Desktop 0.6.0
+# Momento Desktop 0.7.0
 
 **Find what was said, what was on screen and what you wrote down.**
 
 Momento records selected app audio and microphone input on Windows. Follow live captions, mark a decision, then search the conversation and see the frame that went with it. Speech recognition runs locally. Optional AI uses Ollama.
 
-[Download the Windows preview](https://github.com/francismars/momento/releases/tag/v0.6.0) · [Live captions demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Captions.mp4) · [Library demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Library.mp4)
+[Previous Windows preview and demos · 0.6.0](https://github.com/francismars/momento/releases/tag/v0.6.0) · [Live captions demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Captions.mp4) · [Library demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Library.mp4)
 
 ![Momento showing a synthetic conversation alongside a chart](docs/media/library-06.png)
 
@@ -13,6 +13,18 @@ Momento records selected app audio and microphone input on Windows. Follow live 
 Start with a short recording you control. Get consent first. Review names, numbers and speaker labels before sharing. Downloads include source and setup scripts. Model weights download separately.
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
+
+## Try the 0.7.0 build
+
+1. In **Capture**, select **Auto**. The selected window title, application and audio sources suggest a preset. Auto preserves your current source switches. Confirm them before recording. Use a manual preset to override the suggestion.
+2. In **Capture options**, set the maximum expected app speakers from one to eight or leave detection automatic. Microphone speech is separate. Add a project tag to group sessions.
+3. Select **Correct speaker** during capture to rename or merge a live label. This changes every occurrence of that label. After decoding, Momento matches corrected voices by timestamp. Review short and overlapping turns under **Edit speakers**. Use **Remember voice** separately for future sessions with consent.
+4. Watch the recording health message for quiet input, stalled captions or high volume. **Draft** indicates a pending second pass. **Check wording** marks retained wording when the second pass was empty or a revision failed the safeguards. These are review hints without probability estimates.
+5. In **Assistant**, ask a question or select a shortcut for the current capture type. Enable Live screen context before recording to ask about the selected window. Smart frames skip peripheral changes in browser videos. Optional frame descriptions prioritize bookmarks and distinct scenes.
+6. **Time machine** starts off. Enable 30, 60 or 120 seconds in Capture options. During recording, **Save last …** exports available audio since Start or the latest Resume as a separate unencrypted WAV. Only the marker is saved to the Library. The WAV survives deletion of the recording.
+7. In **Library**, select **Tutorial** to see instruction excerpts with links to nearby frames or **Study cards** to reveal missing words. Screen review and Lecture open these views automatically when examples exist. Up to 24 examples are extracted from the transcript. Instructions work best in English.
+8. Select **Memory** to search across saved recordings. It ranks the entire eligible Library by wording and optional local embeddings, shows up to 30 matches and uses up to 15 excerpts for local AI. Check the quotes. Open a source to jump to its timestamp. **Ask results** remains limited to filtered results.
+9. Use **Today’s digest** on Home or choose any date in Memory. Choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand.
 
 ## Start here
 
@@ -30,7 +42,7 @@ In Library choose **By meaning** to find paraphrases. Try “car repair” for a
 
 ## Live screen context
 
-Enable Screen and check Live screen context for each capture. Momento samples the selected window, reads visible text and asks local Ollama to describe changed scenes at most once every 25 seconds. Screen pairs the observation with nearby captions. Save screen note keeps that text in Marked moments. Ask live includes up to eight recent screen observations. Ask screen reads a fresh frame and recent captions. Leave the question blank for an explanation.
+Enable Screen and check Live screen context for each capture. Momento samples the selected window, reads visible text and asks local Ollama to describe changed scenes at most once every 25 seconds. Screen pairs the observation with nearby captions. Save screen note keeps that text in Marked moments. Assistant includes up to eight recent screen observations. Ask screen reads a fresh frame and recent captions. Leave the question blank for an explanation.
 
 Screen observations stay in memory until Pause or Stop, except when explicitly saved. The separate automatic screenshot setting can still store images. Text and visual descriptions can be wrong or include private details. Timing alone does not establish who is speaking.
 
@@ -60,7 +72,7 @@ Voice profiles contain a name and a numeric voice signature. They are stored sep
 
 Presets remember your source switches. Check them before each recording. Screen enables window preview and manual screenshots. Screenshots enables automatic frames. Videos can include several speakers. For a single presenter, select Capture options → One narrator. The setting applies to app audio only. Overlap, background sound and short remarks can still confuse automatic labels.
 
-Leave the title blank and enable Write AI notes after Stop for a local AI title. A manual title takes precedence. Recap follows the current chapter. Choose Everything so far to catch up or an earlier timestamp to review. Save recap adds a marked moment. Local excerpts appear while AI is unavailable. The final chapter list uses the saved transcript. Library → More → Regenerate notes and chapters updates an older capture while keeping its title.
+Leave the title blank and enable Write AI notes after Stop for a local AI title. A manual title takes precedence. Assistant → Live recap and reminders follows the current chapter. Choose Everything so far to catch up or an earlier timestamp to review. Save recap adds a marked moment. Local excerpts appear while AI is unavailable. The final chapter list uses the saved transcript. Library → More → Regenerate notes and chapters updates an older capture while keeping its title.
 
 Open a saved screenshot to describe one image with local Ollama. Library → More → Describe screenshots processes remaining images. Settings can automatically describe up to six frames per new capture after Stop. This is off by default and adds processing time. Descriptions can be inaccurate. Search includes both descriptions and recognized screen text.
 
@@ -71,7 +83,7 @@ Setup downloads the unmodified [Alkd ONNX export](https://huggingface.co/Alkd/sp
 1. Open Settings. Choose your audio retention, shortcut keys, captions, screenshot text recognition and local AI preferences. Save settings. Device tests are optional and can access the microphone and the selected app. Use a test window you control. The speech benchmark uses a local speech file.
 2. Try a short Voice note. Enable replay to check the sound. In Library select a timestamp to play from that point. With replay off, timestamp links navigate to the text.
 3. Choose a capture mode, sources and window. The selected app's process tree may include multiple tabs or windows. If app audio fails, choose another target or turn app audio off. Protected windows may produce blank frames. Obtain permission from everyone before recording.
-4. During recording use Transcript, Screen, Recap and My notes. Ctrl+Shift+S saves a frame, R saves a recap, P pauses, X stops, all with Ctrl+Shift. Shortcuts are active during capture. Close hides active work in the tray. Use the tray menu to quit after work finishes.
+4. During recording use Transcript, Screen, Assistant and My notes. Ctrl+Shift+S saves a frame, R saves a recap, P pauses, X stops, all with Ctrl+Shift. Shortcuts are active during capture. Close hides active work in the tray. Use the tray menu to quit after work finishes.
 5. Review the saved transcript. Speaker labels are estimates. AI claims include source links. Verify names, numbers, dates and decisions. Ask results uses up to 45 selected excerpts across the first 12 matches. Check the original transcript if an answer is incomplete. Reminders notify only while the app runs.
 
 ## Storage, recovery and sharing
