@@ -186,6 +186,14 @@ class DesktopUI(unittest.TestCase):
                 if w.play_trace:
                     self.assertEqual(w.play_trace.rootObject().property("position"),seconds)
 
+    def test_playback_state_labels(self):
+        from PySide6.QtMultimedia import QMediaPlayer
+        states=QMediaPlayer.PlaybackState
+        for state,text in [(states.PlayingState,"Pause"),(states.PausedState,"Play audio"),
+                           (states.StoppedState,"Play audio")]:
+            self.w._play_state(state)
+            self.assertEqual(self.w.play_btn.text(),text)
+
     def test_compact(self):
         self.w.resize(780, 560)
         self.w._set_recording_ui(True)

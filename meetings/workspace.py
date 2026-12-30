@@ -320,7 +320,8 @@ class Workspace:
                 card.setStyleSheet("QFrame#speechCard { border: 2px solid #19705b; }" if active else "")
 
     def _play_state(self, state):
-        self.play_btn.setText("Pause" if state == self._audio_player.PlayingState else "Play audio")
+        from PySide6.QtMultimedia import QMediaPlayer
+        self.play_btn.setText("Pause" if state == QMediaPlayer.PlaybackState.PlayingState else "Play audio")
 
     def _jump(self, seconds):
         folder = self._selected_library_folder()

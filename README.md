@@ -1,4 +1,4 @@
-# Momento Desktop 1.0.0-rc.1
+# Momento Desktop 1.0.0-rc.2
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -14,7 +14,7 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 1.0.0-rc.1 build
+## Try the 1.0.0-rc.2 build
 
 The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
 

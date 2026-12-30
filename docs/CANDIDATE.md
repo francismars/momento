@@ -9,6 +9,10 @@ Use a disposable test recording. Keep your existing portable directory intact. I
 5. Give two recordings the same project tag. In Ask choose Compare last two and check timestamps. Test a scoped question against a different recording containing similar words.
 6. Restart and check settings, then try offline mode. Report the build, Windows version, audio device type and reproducible steps. Keep private captures out of reports.
 
+## Verification history
+
+[Clean setup for RC1](https://github.com/francismars/momento/actions/runs/52831380059) passed on both Windows runners. RC2 fixes a playback callback discovered by testing a real Qt player with a synthetic WAV. [Compare the two candidates](https://github.com/francismars/momento/compare/v1.0.0-rc.1...v1.0.0-rc.2). See [measurement notes](BENCHMARKS.md) for each milestone since the redesign.
+
 ## Release gates still open
 
 - No signing identity was available. Verify the installer on a disposable physical Windows machine. Test Bluetooth reconnects, unplugging, sleep and multi-hour recording in real time.

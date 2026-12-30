@@ -53,3 +53,7 @@ For the same 25-row fixture, a repeat Ask with persistence enabled made 6 vector
 ## 1.0.0-rc.1 compared with 0.12.0
 
 0.12 required separate setup and launch steps and did not generate a checksum manifest. The candidate combines first setup and launch on Windows with Python 3.13 installed. Update notifications are off by default. Added release ordering and malformed tag tests. 88 local tests passed. No stable certification is implied.
+
+## 1.0.0-rc.2 compared with 1.0.0-rc.1
+
+RC1 passed clean portable setup on Windows Server 2022 and 2025, but a separate muted playback test raised AttributeError on state changes. RC2 played a synthetic 31-second WAV, sought to 18 seconds, selected the second chapter and frame, and paused with the correct button label and no callback exception.

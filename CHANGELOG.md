@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.2 · preview
+
+Correct the play, pause and stop state callback for the pinned PySide6 version. Add regression coverage for all three transitions.
+
 ## 1.0.0-rc.1 · preview
 
 Add a portable setup-and-launch command, optional stable release notifications and SHA256SUMS. Test release only, unsigned.
