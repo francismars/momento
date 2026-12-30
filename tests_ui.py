@@ -34,7 +34,7 @@ class DesktopUI(unittest.TestCase):
         w.speaker_limit.setCurrentIndex(2)
         with patch.object(w,"_needs_window",return_value=True),patch.object(w,"_selected_window",
                 return_value=Mock(title="Interview on YouTube",exe="chrome.exe",label="Interview")):
-            w.auto_mode.click()
+            w.mode_select.activated.emit(0)
             w._suggest_window_mode()
             self.assertEqual(w._active_mode(),"Interview")
         self.assertEqual(w.speaker_limit.currentData(),2)
@@ -89,6 +89,67 @@ class DesktopUI(unittest.TestCase):
         self.assertEqual(dialog.selection["start"],12)
         dialog.deleteLater()
 
+    def test_scoped_ask(self):
+        from meetings.explore import Explore
+        from meetings import memory
+        folders=[]
+        for title in ("First","Second"):
+            f=store.new_meeting_dir(title)
+            folders.append(f)
+            store.write_json(f/"meeting.json",dict(title=title,started="2026-10-10 12:00"))
+            store.write_json(f/"transcript.json",[dict(start=i,end=i+1,speaker="Lee",text=f"Draft {title} {i}") for i in range(21)])
+        dialog=Explore(self.w,"filtered",folders[0],[folders[1]])
+        with patch.object(memory.semantic,"vector",return_value=None):
+            rows=memory.retrieve("draft",folders=dialog.scope.currentData())
+            self.assertEqual({r["folder"] for r in rows},{folders[1]})
+            dialog.scope.setCurrentIndex(1)
+            rows=memory.retrieve("Summarize this recording",folders=dialog.scope.currentData())
+            self.assertEqual({r["folder"] for r in rows},{folders[0]})
+            self.assertEqual((rows[0]["start"],rows[-1]["start"]),(0,20))
+            self.assertFalse(memory.retrieve("draft",folders=frozenset()))
+        dialog.deleteLater()
+
+    def test_reader_and_theme(self):
+        w=self.w
+        f=store.new_meeting_dir("Test")
+        store.write_json(f/"meeting.json",dict(title="Test",duration_seconds=30,started="2026-10-10 12:00",
+                         moments=[dict(time=14,kind="note",text="Check draft")]))
+        store.write_json(f/"transcript.json",[dict(start=12,end=16,speaker="Lee",text="Check the draft.")])
+        w.resize(780,560)
+        w.refresh_library()
+        for _ in range(100):
+            self.app.processEvents()
+            if w.library_list.count():
+                break
+            time.sleep(.01)
+        w._show_library_item(w.library_list.item(0))
+        self.app.processEvents()
+        self.assertEqual(w.library_stack.currentIndex(),1)
+        self.assertTrue(w._chapter_widgets[0][0].isVisible())
+        self.assertEqual(w.library_preview.horizontalScrollBar().maximum(),0)
+        self.assertFalse(w.context_rail.isVisible())
+        w.review_mode.setCurrentIndex(4)
+        self.assertTrue(w.strip.isVisible())
+        w.review_mode.setCurrentIndex(0)
+        w.resize(1200,820)
+        self.app.processEvents()
+        self.assertTrue(w.context_rail.isVisible())
+        w.dark_toggle.setChecked(True)
+        self.assertTrue(w.settings["dark"])
+        w._browse()
+        self.assertEqual(w.library_stack.currentIndex(),0)
+
+    def test_mark_without_screen(self):
+        from unittest.mock import Mock
+        w=self.w
+        w.session=Mock(running=True,paused=False)
+        w.session.elapsed.return_value=23
+        w._mark_now()
+        w.session.paused=True
+        w._mark_now()
+        w.session.add_moment.assert_called_once_with("note","Marked moment",when=23)
+        w.session=None
+
     def test_compact(self):
         self.w.resize(780, 560)
         self.w._set_recording_ui(True)
@@ -97,7 +158,7 @@ class DesktopUI(unittest.TestCase):
         self.assertGreater(self.w.transcript.height(), 90)
         self.w.live_tabs.setCurrentIndex(2)
         self.app.processEvents()
-        self.assertGreater(self.w.live_tabs.currentWidget().verticalScrollBar().maximum(), 0)
+        self.assertGreater(self.w.assistant_scroll.verticalScrollBar().maximum(), 0)
 
     def test_grouped_captions_and_recap(self):
         from meetings.live_mind import LiveMind
@@ -174,6 +235,7 @@ class DesktopUI(unittest.TestCase):
         errors = []
         self.enterContext(patch.object(sys, "excepthook", lambda *exc: errors.append(str(exc[1]))))
         w._show_page(0)
+        w._set_mode('Meeting')
         w.source_screen.setChecked(False)
         w._set_mode('Voice note')
         w._set_mode('Meeting')

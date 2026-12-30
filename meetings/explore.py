@@ -9,9 +9,9 @@ from . import memory
 class Explore(QDialog):
     ready = Signal(int,object)
 
-    def __init__(self,parent):
+    def __init__(self,parent,scope="all",current=None,filtered=None):
         super().__init__(parent)
-        self.setWindowTitle("Memory · saved recordings")
+        self.setWindowTitle("Ask Momento")
         self.resize(760,590)
         self.ticket = 0
         self.finished.connect(self.invalidate)
@@ -21,6 +21,15 @@ class Explore(QDialog):
         filters = QHBoxLayout()
         self.mode = QComboBox()
         self.mode.addItems(["Ask memory","Daily digest","Project timeline"])
+        self.scope=QComboBox()
+        self.scope.setAccessibleName("Recordings to search")
+        self.scope.addItem("All recordings",None)
+        if current:
+            self.scope.addItem("This recording",frozenset([current]))
+        if filtered is not None:
+            self.scope.addItem(f"Selected results ({len(filtered)})",frozenset(filtered))
+        self.scope.setCurrentIndex(self.scope.count()-1 if scope=="filtered" and filtered is not None else
+                                   1 if scope=="recording" and current else 0)
         self.day = QDateEdit(QDate.currentDate())
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("dd MMM yyyy")
@@ -28,10 +37,10 @@ class Explore(QDialog):
         self.project.addItem("All projects","")
         self.project.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.project.setMinimumContentsLength(14)
-        for w in (self.mode,self.day,self.project):
+        for w in (self.mode,self.scope,self.day,self.project):
             filters.addWidget(w)
         layout.addLayout(filters)
-        hint = QLabel("Search saved recordings across the Library. Add tags via Organize to group recordings by project.")
+        hint = QLabel("Choose the sources to include. Group recordings with tags under More → Tags and favorite.")
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         layout.addWidget(hint)
@@ -64,6 +73,7 @@ class Explore(QDialog):
         for control in (self.go,copy,self.open_btn):
             control.setAutoDefault(False)
         self.ready.connect(self.display)
+        self.scope.currentIndexChanged.connect(self.change)
         self.mode.currentIndexChanged.connect(self.change)
         self.project.currentIndexChanged.connect(self.change)
         self.day.dateChanged.connect(self.change)
@@ -87,6 +97,8 @@ class Explore(QDialog):
         self.rows = []
         self.open_btn.setEnabled(False)
         index = self.mode.currentIndex()
+        self.scope.setVisible(index==0)
+        self.project.setVisible(index!=0 or self.scope.currentIndex()==0)
         self.day.setVisible(index==1)
         self.question.setVisible(index==0)
         self.question.setEnabled(index==0)
@@ -104,7 +116,8 @@ class Explore(QDialog):
             self.question.setFocus()
             return
         day = self.day.date().toString("yyyy-MM-dd") if index==1 else ""
-        project = self.project.currentData()
+        folders = self.scope.currentData()
+        project = self.project.currentData() if index or folders is None else ""
         self.ticket+=1
         ticket = self.ticket
         self.go.setEnabled(False)
@@ -114,7 +127,7 @@ class Explore(QDialog):
         self.open_btn.setEnabled(False)
         def work():
             try:
-                data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket)
+                data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders)
             except Exception:
                 data = ("Unable to read the selected recordings.",[])
             try:

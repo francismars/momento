@@ -12,3 +12,7 @@ py -3.13 -m venv .venv
 ```
 
 The test suite mocks interactive devices. The embedding test skips until MiniLM is provisioned. Run Setup-Desktop.cmd for models before launching Momento-Meetings.cmd. Store user data outside a checkout whenever possible. See [architecture](ARCHITECTURE.md) and [release steps](RELEASING.md).
+
+## Desktop regression checks
+
+Use a synthetic recording with two speakers, a saved image, a note and a decision. At 780 × 560 and 1200 × 820, verify Library navigation, timestamp jumps, the first frame and light and dark themes. Switch between Focus and Ask during simulated capture. Verify Mark creates a note without a screenshot. Repeat with empty search results and confirm a scoped question never returns another recording. Check native display scaling and keyboard navigation on Windows before release.

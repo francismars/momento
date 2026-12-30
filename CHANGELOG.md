@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 · local preview
+
+- Open directly in Library. Browse recordings, open a dedicated reader and jump from decisions, notes and screen evidence to the transcript.
+- Start with source controls and Auto, with advanced capture options tucked away. Preserve saved sources on launch.
+- Use Focus, a docked or tabbed Assistant, keyboard navigation and a draggable recording bar. Mark a time without saving a frame.
+- Ask about the active recording, filtered results or all recordings in one dialog. Explain selected captions during capture.
+- Switch to dark appearance, browse settings by section and view audio levels and speech activity.
+
 ## 0.7.0 · local preview
 
 - Select an automatic recording preset, limit expected voices and correct speakers live.

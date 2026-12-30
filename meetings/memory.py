@@ -73,17 +73,24 @@ def digest(day="",project=""):
     return summary,groups
 
 
-def retrieve(question,project="",cancelled=lambda:False):
+def retrieve(question,project="",cancelled=lambda:False,folders=None):
     from .live_mind import content_words
     q = semantic.vector(question)
     terms = content_words(question)
     phrases = question.casefold().strip()
     hits = []
     for folder,meta,date in recordings(project=project):
+        if folders is not None and folder not in folders:
+            continue
         try:
             rows = insights.combined_sources(load_capture_segments(folder),meta)
         except (OSError,ValueError,TypeError):
             continue
+        if folders is not None and len(folders)==1 and rows and re.fullmatch(
+                r"(?:please )?(?:summari[sz]e|recap|give me a summary)(?: (?:this|the)(?: recording| meeting| call)?)?[.!?]*",phrases):
+            # Spread the answer budget across the recording, including the end.
+            return [source(folder,meta,date,rows[i]) for i in
+                    sorted({round(k*(len(rows)-1)/14) for k in range(15)})]
         labels = " ".join([str(meta.get("title","")),*projects(meta)])
         title_hits = len(terms & content_words(labels))
         matches = []
@@ -111,9 +118,9 @@ def retrieve(question,project="",cancelled=lambda:False):
     return [r for _,r in sorted(shortlist,key=rank,reverse=True)[:30]]
 
 
-def answer(question,project="",cancelled=lambda:False):
+def answer(question,project="",cancelled=lambda:False,folders=None):
     from .intelligence import claims
-    rows = retrieve(question,project,cancelled)
+    rows = retrieve(question,project,cancelled,folders)
     if not rows:
         return "No matching sources found.",[]
     sample = [dict(r,speaker=f'{r["date"]} • {r["title"]} • {r.get("speaker","")}',text=r["text"][:360])

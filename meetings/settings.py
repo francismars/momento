@@ -18,6 +18,7 @@ DEVICE_LABELS = {
 DEFAULTS = {
     "source_presets": {},
     "offline": False,
+    "dark": False,
     "temporary_audio": False,
     "note_focus": "",
     "shortcuts": ["s", "r", "p", "x"],
@@ -79,6 +80,7 @@ def _normalize(data: dict) -> dict:
     if not isinstance(shortcuts, list) or len(shortcuts) != 4 or not all(isinstance(k, str) and len(k)==1 and k.isascii() and k.isalpha() for k in shortcuts) or len(set(shortcuts)) != 4:
         payload["shortcuts"] = DEFAULTS["shortcuts"]
     for key in (
+        "dark",
         "offline",
         "temporary_audio",
         "keep_audio",

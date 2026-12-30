@@ -7,3 +7,9 @@
 5. `store.py` manages profile folders. `vault.py` protects selected payloads before writing. `catalog.py` builds an in-memory SQLite index. `semantic.py` caches vectors in process memory. `workspace.py` assembles sources for review and questions.
 
 Keep timestamps and speaker labels when changing transcript formats. Exercise pause, cancellation, restore and interrupted writes before changing storage. See [privacy](PRIVACY.md) for what persists.
+
+## Desktop layout
+
+The Qt Widgets shell in `design.py` handles navigation, theme, list painting and responsive layouts. `SignalStrip.qml` is a small Qt Quick component for recent levels and a seekable chart of transcript coverage. The latter uses timestamps and works without retained audio. If Qt Quick cannot load the component, native meters and timestamp links remain available.
+
+The Library list and reader occupy separate pages of one stack. The reader moves the first frame into a context column at 1030 logical pixels. The live Assistant docks at 1060. Ask routes live questions to `review.py` and saved questions to `explore.py`. In `memory.py`, None allows all eligible folders and an empty selection allows none.

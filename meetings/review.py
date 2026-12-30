@@ -322,14 +322,14 @@ class Review:
             return
         if self.related_layout.count():
             return
-        self.related_panel.show()
+        self.related_panel.setVisible(self.review_mode.currentIndex()==1)
         title = QLabel("Related recordings")
         title.setObjectName("cardTitle")
         row = QHBoxLayout()
         row.addWidget(title)
         row.addStretch()
         folders = [self._library_folder]+[r["folder"] for _,r,_ in matches[:3]]
-        row.addWidget(btn("Ask across these",lambda: self._ask_folders(folders)))
+        row.addWidget(btn("Ask across these",lambda: self._explore_memory(scope="filtered",selection=folders)))
         self.related_layout.addLayout(row)
         for _,row,terms in matches[:3]:
             link = btn(row["title"][:42]+"   ·   "+", ".join(terms[:2]),lambda _, f=row["folder"]:self._open_related(f))

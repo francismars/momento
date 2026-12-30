@@ -1,4 +1,4 @@
-# Momento Desktop 0.7.0
+# Momento Desktop 0.8.0
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -6,7 +6,7 @@ Momento records selected app audio and microphone input on Windows. Follow live 
 
 [Previous Windows preview and demos · 0.6.0](https://github.com/francismars/momento/releases/tag/v0.6.0) · [Live captions demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Captions.mp4) · [Library demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Library.mp4)
 
-![Momento showing a synthetic conversation alongside a chart](docs/media/library-06.png)
+![Momento showing a synthetic conversation alongside a chart](docs/media/review-08.png)
 
 **Preview for Windows x64** · Python 3.13 x64 · GPL-3.0-only · Unsigned installer
 
@@ -14,17 +14,19 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 0.7.0 build
+## Try the 0.8.0 build
 
-1. In **Capture**, select **Auto**. The selected window title, application and audio sources suggest a preset. Auto preserves your current source switches. Confirm them before recording. Use a manual preset to override the suggestion.
+The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
+
+1. Choose **+ Record**. **Auto** is selected by default. The selected window title, application and audio sources suggest a preset. Auto preserves your current source switches. Confirm them before recording. Use a manual preset to override the suggestion.
 2. In **Capture options**, set the maximum expected app speakers from one to eight or leave detection automatic. Microphone speech is separate. Add a project tag to group sessions.
 3. Select **Correct speaker** during capture to rename or merge a live label. This changes every occurrence of that label. After decoding, Momento matches corrected voices by timestamp. Review short and overlapping turns under **Edit speakers**. Use **Remember voice** separately for future sessions with consent.
 4. Watch the recording health message for quiet input, stalled captions or high volume. **Draft** indicates a pending second pass. **Check wording** marks retained wording when the second pass was empty or a revision failed the safeguards. These are review hints without probability estimates.
-5. In **Assistant**, ask a question or select a shortcut for the current capture type. Enable Live screen context before recording to ask about the selected window. Smart frames skip peripheral changes in browser videos. Optional frame descriptions prioritize bookmarks and distinct scenes.
+5. Use **Focus** for captions alone. **Mark** saves a timestamp without a screenshot. Right-click selected captions to save a note or request an explanation. In **Assistant**, ask a question or select a shortcut for the current capture type. Enable Live screen context before recording to ask about the selected window. Smart frames skip peripheral changes in browser videos. Optional frame descriptions prioritize bookmarks and distinct scenes.
 6. **Time machine** starts off. Enable 30, 60 or 120 seconds in Capture options. During recording, **Save last …** exports available audio since Start or the latest Resume as a separate unencrypted WAV. Only the marker is saved to the Library. The WAV survives deletion of the recording.
-7. In **Library**, select **Tutorial** to see instruction excerpts with links to nearby frames or **Study cards** to reveal missing words. Screen review and Lecture open these views automatically when examples exist. Up to 24 examples are extracted from the transcript. Instructions work best in English.
-8. Select **Memory** to search across saved recordings. It ranks the entire eligible Library by wording and optional local embeddings, shows up to 30 matches and uses up to 15 excerpts for local AI. Check the quotes. Open a source to jump to its timestamp. **Ask results** remains limited to filtered results.
-9. Use **Today’s digest** on Home or choose any date in Memory. Choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand.
+7. Open a recording in **Library**, then select **Learn → Tutorial** to see instruction excerpts with links to nearby frames or **Study cards** to reveal missing words. Screen review and Lecture open these views automatically when examples exist. Up to 24 examples are extracted from the transcript. Instructions work best in English.
+8. Select **Ask** in the Library list to search across saved recordings. In a recording, Ask starts with that recording selected. It ranks the entire eligible Library by wording and optional local embeddings, shows up to 30 matches and uses up to 15 excerpts for local AI. Check the quotes. Open a source to jump to its timestamp. **Ask results** remains limited to filtered results.
+9. Use **Today’s digest** in Library or choose any date in Ask. In **Follow-ups**, choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand.
 
 ## Start here
 

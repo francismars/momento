@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 from pynput import keyboard
 
+from meetings.design import Shell, RecordingRows, button as control, theme, signal_strip
 from meetings.workspace import Workspace
 from meetings.review import Review
 from meetings.insights import STYLES
@@ -158,7 +159,6 @@ class Bridge(QObject):
     results = Signal(int, object)
     candidate = Signal(str, object)
     error = Signal(str)
-    answer = Signal(str)
     live_answer = Signal(object, object, str)
     related = Signal(int, object)
     hotkey_shot = Signal()
@@ -184,7 +184,10 @@ class RecordHud(QWidget):
         card = QFrame()
         card.setObjectName("hud")
         row = QHBoxLayout(card)
-        self.dot = QLabel("●")
+        self.dot = QLabel("⠿  ●")
+        self.dot.setToolTip("Drag to move")
+        self.dot.setCursor(Qt.SizeAllCursor)
+        self.dot.mousePressEvent=lambda e:self.windowHandle().startSystemMove() if e.button()==Qt.LeftButton else None
         self.dot.setObjectName("recDot")
         self.clock = QLabel("00:00")
         self.clock.setObjectName("hudClock")
@@ -209,10 +212,10 @@ class RecordHud(QWidget):
 
     def set_paused(self, paused: bool) -> None:
         self.pause_btn.setText("Resume" if paused else "Pause")
-        self.dot.setText("❚❚" if paused else "●")
+        self.dot.setText("⠿  ❚❚" if paused else "⠿  ●")
 
 
-class MainWindow(Review, Workspace, QMainWindow):
+class MainWindow(Shell, Review, Workspace, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {APP_LINE}")
@@ -225,16 +228,14 @@ class MainWindow(Review, Workspace, QMainWindow):
         self._window_signature: tuple | None = None
         self._window_query = ""
         self.settings = load_settings()
-        for key, flag in zip(("capture_mic", "capture_app", "capture_screen", "auto_screenshots"),
-                             self.settings["source_presets"].get("Meeting", [])):
-            self.settings[key] = flag
         self._env_offline = os.environ.get("HF_HUB_OFFLINE", "0")
         self._set_offline()
         self._busy = False
         self._search_id = 0
         self._pending_selection = None
         self._listener = None
-        self.mode = "Meeting"
+        self.mode = "Auto"
+        self.dark = self.settings.get("dark",False)
         self.speech_device = "standby"
         self._library_shots = []
         self._check_busy = False
@@ -247,28 +248,28 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.library_search_timer.setSingleShot(True)
         self.library_search_timer.timeout.connect(lambda: self.refresh_library(force=False))
         self.hud = RecordHud(self)
-        self.hud.setStyleSheet(STYLE)
+        self.hud.setStyleSheet(theme(self.dark))
 
         shell = QWidget()
-        shell_layout = QHBoxLayout(shell)
+        shell.setObjectName("shell")
+        shell_layout = QVBoxLayout(shell)
         shell_layout.setContentsMargins(0, 0, 0, 0)
         shell_layout.setSpacing(0)
-        shell_layout.addWidget(self._sidebar())
+        shell_layout.addWidget(self._top())
         self.pages = QStackedWidget()
         self.pages.addWidget(self._capture_page())
         self.pages.addWidget(self._library_page())
         self.pages.addWidget(self._settings_page())
-        self.pages.addWidget(self._home_page())
+        self.pages.addWidget(QWidget())  # Reserved page index for legacy links.
         self.pages.addWidget(self._tasks_page())
         self.bridge.results.connect(self._display_results)
         self.bridge.candidate.connect(self._review_revision)
         self.bridge.error.connect(self._failed_job)
-        self.bridge.answer.connect(self._answer_ready)
         self.bridge.live_answer.connect(self._show_reply)
         self.bridge.related.connect(self._related_ready)
         shell_layout.addWidget(self.pages, 1)
         self.setCentralWidget(shell)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(theme(self.dark))
 
         self.bridge.status.connect(self.set_status)
         self.bridge.transcript.connect(self.add_transcript)
@@ -320,52 +321,12 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.live_preview_clock.timeout.connect(self._refresh_live_preview)
         self._live_preview_generation = -1
         self._set_recording_ui(False)
+        self._adapt_layout()
         self.refresh_windows()
         self.set_status("Ready")
-        self._show_page(3)
+        self._show_page(1)
         self._schedule_expiry()
         QTimer.singleShot(800, self._warmup_speech)
-
-    def _sidebar(self) -> QWidget:
-        side = QFrame()
-        side.setObjectName("sidebar")
-        side.setFixedWidth(196)
-        self.sidebar = side
-        layout = QVBoxLayout(side)
-        layout.setContentsMargins(22, 24, 22, 24)
-        mark = QLabel()
-        mark.setPixmap(
-            QPixmap(str(BRAND_DIR / "momento-icon.png")).scaled(
-                48, 48, Qt.KeepAspectRatio, Qt.SmoothTransformation
-            )
-        )
-        name = QLabel(APP_NAME)
-        name.setObjectName("wordmark")
-        line = QLabel("Private memory")
-        line.setObjectName("muted")
-        layout.addWidget(mark)
-        layout.addWidget(name)
-        layout.addWidget(line)
-        layout.addSpacing(18)
-        self.nav_capture = QPushButton("Capture")
-        self.nav_library = QPushButton("Library")
-        self.nav_settings = QPushButton("Settings")
-        self.nav_home = QPushButton("Home")
-        self.nav_tasks = QPushButton("Reminders")
-        self.navigation = [self.nav_capture, self.nav_library, self.nav_settings, self.nav_home, self.nav_tasks]
-        for index in (3, 0, 1, 4, 2):
-            button = self.navigation[index]
-            button.setObjectName("nav")
-            button.setCheckable(True)
-            button.clicked.connect(lambda _=False, i=index: self._show_page(i))
-            layout.addWidget(button)
-        self.nav_capture.setChecked(True)
-        layout.addStretch(1)
-        self.side_status = QLabel("Ready")
-        self.side_status.setObjectName("muted")
-        self.side_status.setWordWrap(True)
-        layout.addWidget(self.side_status)
-        return side
 
     def _capture_page(self) -> QWidget:
         page = QWidget()
@@ -393,42 +354,24 @@ class MainWindow(Review, Workspace, QMainWindow):
         layout.setSpacing(12)
 
         header = QHBoxLayout()
-        page_title = QLabel("Capture")
+        page_title = QLabel("New recording")
         page_title.setObjectName("pageTitle")
         self.banner = QLabel("Choose a window. During the call you can keep the important parts.")
         self.banner.setObjectName("statusPill")
         self.banner.setWordWrap(True)
         header.addWidget(page_title)
+        header.addWidget(control("Voice note",self._voice_note))
         header.addStretch(1)
         header.addWidget(self.banner, 2)
         layout.addLayout(header)
 
-        modes = FlowLayout()
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        self.auto_mode = QPushButton("Auto")
-        self.auto_mode.setObjectName("chip")
-        self.auto_mode.setCheckable(True)
-        self.auto_mode.clicked.connect(lambda: self._set_mode("Auto"))
-        self.mode_group.addButton(self.auto_mode)
-        modes.addWidget(self.auto_mode)
-        for name, hint in MODES:
-            button = QPushButton(name)
-            button.setObjectName("chip")
-            button.setCheckable(True)
-            button.setToolTip(hint)
-            button.clicked.connect(lambda _=False, n=name: self._set_mode(n))
-            self.mode_group.addButton(button)
-            modes.addWidget(button)
-            if name == "Meeting":
-                button.setChecked(True)
-        layout.addLayout(modes)
-
-        self.mode_hint = QLabel(MODES[0][1])
+        self.mode_select = QComboBox()
+        self.mode_select.setAccessibleName("Recording format")
+        self.mode_select.addItems(["Auto"]+[name for name,_ in MODES])
+        self.mode_select.activated.connect(lambda i:self._set_mode(self.mode_select.itemText(i)))
+        self.mode_hint=QLabel()
         self.mode_hint.setObjectName("muted")
         self.mode_hint.setWordWrap(True)
-        layout.addWidget(self.mode_hint)
-
         source_card = QFrame()
         source_card.setObjectName("card")
         source_layout = QVBoxLayout(source_card)
@@ -454,8 +397,7 @@ class MainWindow(Review, Workspace, QMainWindow):
             button.setChecked(bool(self.settings.get(key, True)))
             button.toggled.connect(self._save_capture_options)
             source_row.addWidget(button)
-        source_layout.addWidget(source_title)
-        source_layout.addWidget(source_help)
+
         test_inputs = QPushButton("Test levels")
         test_inputs.clicked.connect(self._preflight)
         source_row.addWidget(test_inputs)
@@ -463,10 +405,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.preflight_display.setWordWrap(True)
         self.preflight_display.hide()
         source_layout.addLayout(source_row)
-        self.screen_context = QCheckBox("Live screen context · Pair window content with speech using local AI")
+        self.screen_context = QCheckBox("Use the screen in live answers · local AI")
         source_layout.addWidget(self.screen_context)
         source_layout.addWidget(self.preflight_display)
-        layout.addWidget(source_card)
+        self.source_card=source_card
 
         self.plan_card = QFrame()
         self.plan_card.setObjectName("card")
@@ -484,17 +426,17 @@ class MainWindow(Review, Workspace, QMainWindow):
         plan.addWidget(plan_title)
         plan.addWidget(self.capture_summary)
         plan.addWidget(self.plan_detail)
-        layout.addWidget(self.plan_card)
+        self.plan_card.hide()
 
         form = QHBoxLayout()
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText("Leave blank for an AI title" if self.settings["write_notes"] else "Title (optional)")
         self.window_filter = QLineEdit()
-        self.window_filter.setPlaceholderText("Filter windows")
+        self.window_filter.setPlaceholderText("Which window do you want to record?")
         self.window_filter.textChanged.connect(self.refresh_windows)
         self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.clicked.connect(self.refresh_windows)
-        form.addWidget(self.title_edit, 2)
+
         form.addWidget(self.window_filter, 2)
         form.addWidget(self.refresh_btn)
         layout.addLayout(form)
@@ -507,7 +449,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         list_title.setObjectName("cardTitle")
         self.window_list = QListWidget()
         self.window_list.setMinimumWidth(200)
-        self.window_list.setMinimumHeight(140)
+        self.window_list.setAccessibleName("Windows available to record")
+        self.window_list.setMinimumHeight(94)
         self.window_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.window_list.setTextElideMode(Qt.ElideRight)
         self.window_list.currentItemChanged.connect(lambda *_: self._refresh_setup_preview())
@@ -540,7 +483,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.preview_image = QLabel("No window selected")
         self.preview_image.setObjectName("preview")
         self.preview_image.setAlignment(Qt.AlignCenter)
-        self.preview_image.setMinimumHeight(120)
+        self.preview_image.setMinimumHeight(80)
         self.preview_image.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.preview_note = QLabel("")
         self.preview_note.setObjectName("muted")
@@ -553,7 +496,15 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.setup_splitter.setStretchFactor(0, 2)
         self.setup_splitter.setStretchFactor(1, 3)
         self.setup_splitter.setSizes([300, 540])
+        self.setup_splitter.setMinimumHeight(172)
+        self.setup_splitter.setMaximumHeight(310)
         layout.addWidget(self.setup_splitter, 1)
+        layout.addWidget(source_card)
+        fmt=QHBoxLayout()
+        fmt.addWidget(QLabel("Format"))
+        fmt.addWidget(self.mode_select)
+        fmt.addWidget(self.mode_hint,1)
+        layout.addLayout(fmt)
 
         self.more_btn = QToolButton()
         self.more_btn.setText("Capture options")
@@ -583,6 +534,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.capture_language.setCurrentIndex(max(0, self.capture_language.findData(self.settings["language"])))
         lang_row.addWidget(self.capture_language)
         lang_row.addStretch(1)
+        more.addWidget(self.title_edit)
         more.addWidget(self.capture_keep_audio)
         more.addWidget(self.capture_hud)
         more.addWidget(self.capture_ai)
@@ -657,6 +609,12 @@ class MainWindow(Review, Workspace, QMainWindow):
         title_col.addLayout(pill_row)
         title_col.addWidget(self.record_target)
         header.addLayout(title_col, 1)
+        self.level_history=[]
+        self.live_trace=signal_strip()
+        if self.live_trace:
+            self.live_trace.setFixedWidth(118)
+            self.live_trace.rootObject().setProperty("dark",self.dark)
+            header.addWidget(self.live_trace)
         self.timer_label = QLabel("00:00")
         self.timer_label.setObjectName("timer")
         header.addWidget(self.timer_label)
@@ -678,7 +636,16 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.stop_btn.clicked.connect(self.stop_recording)
         controls.addWidget(self.mic_meter, 1)
         controls.addWidget(self.app_meter, 1)
+        self.focus_mode=QPushButton("Focus")
+        self.focus_mode.setCheckable(True)
+        self.focus_mode.setObjectName("chip")
+        self.focus_mode.setToolTip("Show only live captions and recording controls")
+        self.focus_mode.toggled.connect(self._layout_live)
+        controls.addWidget(self.focus_mode)
         controls.addWidget(self.pause_btn)
+        self.mark_btn = control("Mark", lambda: self._mark_now(), "secondary")
+        self.mark_btn.setToolTip("Save the current time without capturing a screenshot")
+        controls.addWidget(self.mark_btn)
         controls.addWidget(self.shot_btn)
         controls.addWidget(self.stop_btn)
         layout.addLayout(controls)
@@ -768,6 +735,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.transcript = QTextEdit()
         self.transcript.setObjectName("captions")
         self.transcript.setReadOnly(True)
+        self.transcript.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.transcript.customContextMenuRequested.connect(self._caption_menu)
         self.transcript.setPlaceholderText("Captions will appear here.")
         voice_row = QHBoxLayout()
         voice_row.addWidget(caption_title)
@@ -806,7 +775,12 @@ class MainWindow(Review, Workspace, QMainWindow):
         actions_scroll.setWidget(action_card)
         self.live_tabs.addTab(side, "Transcript")
         self.live_tabs.addTab(self.record_splitter, "Screen")
-        self.live_tabs.addTab(actions_scroll, "Assistant")
+        self.assistant_scroll=actions_scroll
+        self.assistant_holder=QWidget()
+        holder=QVBoxLayout(self.assistant_holder)
+        holder.setContentsMargins(0,0,0,0)
+        holder.addWidget(actions_scroll)
+        self.live_tabs.addTab(self.assistant_holder, "Assistant")
         manual = QWidget()
         manual_layout = QVBoxLayout(manual)
         self.manual_note = QTextEdit()
@@ -818,7 +792,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.live_tabs.addTab(manual, "My notes")
 
         self.live_tabs.tabBar().setUsesScrollButtons(True)
-        layout.addWidget(self.live_tabs, 1)
+        self.assistant_docked=False
+        self.live_body=QHBoxLayout()
+        self.live_body.addWidget(self.live_tabs,6)
+        layout.addLayout(self.live_body,1)
 
         hint = self.shortcut_hint = QLabel("")
         hint.setObjectName("muted")
@@ -860,10 +837,14 @@ class MainWindow(Review, Workspace, QMainWindow):
         return page
 
     def _library_page(self) -> QWidget:
+        self.library_stack = QStackedWidget()
         page = QWidget()
+        self.reader_page = QWidget()
+        self.library_stack.addWidget(page)
+        self.library_stack.addWidget(self.reader_page)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(12)
+        layout.setContentsMargins(38,22,38,22)
+        layout.setSpacing(14)
         header = QHBoxLayout()
         title = QLabel("Library")
         title.setObjectName("pageTitle")
@@ -878,15 +859,9 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.library_path.setObjectName("muted")
         self.library_path.setWordWrap(True)
         self.library_path.setToolTip(str(DATA_ROOT))
-        memory_btn = QPushButton("Memory")
-        memory_btn.setObjectName("primary")
-        memory_btn.setToolTip("Ask across recordings, review a day or explore projects")
-        memory_btn.clicked.connect(self._explore_memory)
-        header.addWidget(memory_btn)
-        for caption, fn in (("Ask results", self._ask_results), ("Import", self._import), ("Trash", self._trash)):
-            button = QPushButton(caption)
-            button.clicked.connect(fn)
-            header.addWidget(button)
+        header.addWidget(control("Today’s digest",lambda:self._explore_memory(daily=True)))
+        header.addWidget(control("Import", self._import,"secondary"))
+        header.addWidget(control("Trash",self._trash))
         layout.addLayout(header)
         self.library_path.hide()
         title.setToolTip(self.library_path.text())
@@ -908,6 +883,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         search_row.addWidget(self.library_search, 1)
         search_row.addWidget(self.by_meaning)
         search_row.addWidget(self.library_mode)
+        self.search_ask = control("Ask results",lambda:self._explore_memory(scope="filtered"))
+        self.search_ask.hide()
+        self.library_search.textChanged.connect(lambda text:self.search_ask.setVisible(bool(text.strip())))
+        search_row.addWidget(self.search_ask)
         layout.addLayout(search_row)
         self.reminders_label = QLabel("")
         self.reminders_label.setObjectName("muted")
@@ -918,23 +897,45 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.library_list = QListWidget()
         self.library_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.library_list.setTextElideMode(Qt.ElideRight)
-        self.library_list.currentItemChanged.connect(self._show_library_item)
+        self.library_list.setObjectName("recordings")
+        self.library_list.setAccessibleName("Saved recordings")
+        self.library_list.setUniformItemSizes(True)
+        self.library_list.setMouseTracking(True)
+        self.library_list.setItemDelegate(RecordingRows(self.library_list))
+        self.library_list.itemClicked.connect(self._show_library_item)
+        self.library_list.itemActivated.connect(self._show_library_item)
+        self.empty_library = QWidget()
+        empty = QVBoxLayout(self.empty_library)
+        empty.addStretch()
+        self.empty_title = QLabel("Record your first conversation")
+        self.empty_title.setObjectName("pageTitle")
+        empty.addWidget(self.empty_title,alignment=Qt.AlignCenter)
+        self.empty_help=QLabel()
+        self.empty_help.setObjectName("muted")
+        self.empty_help.setWordWrap(True)
+        empty.addWidget(self.empty_help,alignment=Qt.AlignCenter)
+        self.empty_start=control("New recording",lambda:self._show_page(0),"primary")
+        empty.addWidget(self.empty_start,alignment=Qt.AlignCenter)
+        empty.addStretch()
+        layout.addWidget(self.empty_library,1)
+        self.empty_library.hide()
         self.library_preview = QScrollArea()
         self.library_preview.setWidgetResizable(True)
-        self.library_preview.setObjectName("card")
+        self.library_preview.setObjectName("reader")
         self.library_body = QWidget()
         self.library_layout = QVBoxLayout(self.library_body)
         self.library_layout.setContentsMargins(16, 16, 16, 16)
         self.library_layout.setSpacing(10)
         self.library_preview.setWidget(self.library_body)
-        body.addWidget(self.library_list, 1)
-        body.addWidget(self.library_preview, 2)
-        layout.addLayout(body, 1)
-        actions = FlowLayout(spacing=8)
-        copy_brief = QPushButton("Copy briefing")
+        layout.addWidget(self.library_list,1)
+        layout = QVBoxLayout(self.reader_page)
+        layout.setContentsMargins(30,10,30,10)
+        actions = QHBoxLayout()
+        actions.addWidget(control("‹  Library",self._browse))
+        actions.addStretch()
         play_btn = QPushButton("Play audio")
         export_btn = QPushButton("Export")
-        copy_brief.clicked.connect(self._copy_library_briefing)
+
         play_btn.clicked.connect(self._play_library_audio)
         export_btn.clicked.connect(self._export_library_item)
         self.play_btn = play_btn
@@ -950,20 +951,28 @@ class MainWindow(Review, Workspace, QMainWindow):
             if label == "Transcribe again":
                 self.redo_btn = action
         self.more_library.setMenu(menu)
-        ask = QPushButton("Ask")
-        ask.clicked.connect(self._ask)
-        for button in (play_btn, copy_brief, ask, export_btn, self.more_library):
-            actions.addWidget(button)
+        menu.addAction("Copy briefing",self._copy_library_briefing)
+        actions.addWidget(control("Ask this recording",lambda:self._explore_memory(scope="recording")))
+        for b in (play_btn,export_btn,self.more_library):
+            actions.addWidget(b)
         self.seek_bar = QSlider(Qt.Horizontal)
         self.seek_bar.setAccessibleName("Audio position")
         self.seek_bar.hide()
         self.seek_bar.sliderMoved.connect(lambda pos: self._audio_player.setPosition(pos))
-        layout.addWidget(self.seek_bar)
         layout.addLayout(actions)
+        layout.addWidget(self.seek_bar)
+        self.reader_body=QHBoxLayout()
+        self.reader_body.addWidget(self.library_preview,1)
+        self.context_rail=QScrollArea()
+        self.context_rail.setWidgetResizable(True)
+        self.context_rail.setFixedWidth(290)
+        self.context_rail.hide()
+        self.reader_body.addWidget(self.context_rail)
+        layout.addLayout(self.reader_body,1)
         self._audio_player = None
         self._audio_output = None
         self._clear_library_view("Select a capture.")
-        return page
+        return self.library_stack
 
     def _settings_page(self) -> QWidget:
         page = QWidget()
@@ -973,11 +982,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         outer.setSpacing(12)
         title = QLabel("Settings")
         title.setObjectName("pageTitle")
-        intro = QLabel("Test each step before a meeting.")
-        intro.setObjectName("muted")
-        self._wrap_label(intro)
         outer.addWidget(title)
-        outer.addWidget(intro)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1149,6 +1154,10 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.keep_audio.setChecked(self.settings["keep_audio"])
         self.show_hud.setChecked(self.settings["show_hud"])
         after_layout.addWidget(after_title)
+        self.dark_toggle=QCheckBox("Dark appearance")
+        self.dark_toggle.setChecked(self.dark)
+        self.dark_toggle.toggled.connect(self._apply_theme)
+        after_layout.addWidget(self.dark_toggle)
         after_layout.addWidget(after_help)
         after_layout.addWidget(self.keep_audio)
         self.temporary_audio = QCheckBox("When replay is off, keep recovery audio for 24 hours")
@@ -1156,7 +1165,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.temporary_audio.setEnabled(not self.keep_audio.isChecked())
         self.keep_audio.toggled.connect(lambda checked: self.temporary_audio.setEnabled(not checked))
         after_layout.addWidget(self.temporary_audio)
-        self.protect_library = QCheckBox("Protect saved transcripts, notes, screenshots, and reminders with this Windows account")
+        self.protect_library = QCheckBox("Protect saved text and images with my Windows account")
         self.protect_library.setChecked(self.settings.get("protect_library", True))
         after_layout.addWidget(self.protect_library)
         expiry = QLabel("Recovery audio is removed in the app or on the next launch after expiry.")
@@ -1189,10 +1198,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         test_all = QPushButton("Test all steps")
         test_all.clicked.connect(self._test_all_steps)
         self.check_buttons.append(test_all)
-        actions.addWidget(save)
-        actions.addWidget(test_all)
-        actions.addStretch(1)
-        outer.addLayout(actions)
+
         self.all_check_result = QLabel("")
         self.all_check_result.setObjectName("muted")
         self._wrap_label(self.all_check_result)
@@ -1204,6 +1210,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         note.setObjectName("muted")
         self._wrap_label(note)
         layout.addWidget(note)
+        self._settings_groups(layout,outer,scroll,save,test_all)
         layout.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
@@ -1251,6 +1258,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         return row
 
     def _show_page(self, index: int) -> None:
+        if index==3:
+            index=1
         if index != 1 and self._audio_player:
             self._audio_player.stop()
         self.pages.setCurrentIndex(index)
@@ -1258,8 +1267,6 @@ class MainWindow(Review, Workspace, QMainWindow):
             button.setChecked(i == index)
         if index == 1:
             self.refresh_library()
-        elif index == 3:
-            self._refresh_home()
         elif index == 4:
             self._refresh_tasks()
         if index == 0:
@@ -1269,8 +1276,7 @@ class MainWindow(Review, Workspace, QMainWindow):
     def _set_mode(self, name: str) -> None:
         self._remember_sources()
         self.mode = name
-        for choice in self.mode_group.buttons():
-            choice.setChecked(choice.text() == name)
+        self.mode_select.setCurrentText(name)
         if name == "Auto":
             self.mode_hint.setText("Match the window to a recording style. Your sources stay unchanged.")
             self._refresh_capture_summary()
@@ -1348,12 +1354,21 @@ class MainWindow(Review, Workspace, QMainWindow):
         self._refresh_capture_summary()
         self._suggest_window_mode()
 
-    def _explore_memory(self,checked=False,*,daily=False):
+    def _explore_memory(self,checked=False,*,daily=False,projects=False,scope="all",selection=None):
         if self.session or self._busy:
             self.set_status("Finish the current capture or task before searching memory.")
             return
         from .explore import Explore
-        dialog = Explore(self)
+        folders=[Path(self.library_list.item(i).data(Qt.UserRole)) for i in range(self.library_list.count())]
+        current=self._library_folder if self.library_stack.currentIndex() else None
+        if scope=="recording" and not current:
+            self.set_status("Open a recording first.")
+            return
+        if selection is None and (scope=="filtered" or self.library_search.text() or self.library_mode.currentData()):
+            selection=folders
+        dialog = Explore(self,scope,current,selection)
+        if projects:
+            dialog.mode.setCurrentIndex(2)
         if daily:
             dialog.mode.setCurrentIndex(1)
         if dialog.exec() and dialog.selection:
@@ -1395,6 +1410,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         if ticket != self._search_id:
             return
         current = self.library_list.currentItem().data(Qt.UserRole) if self.library_list.currentItem() else None
+        requested=bool(self._pending_selection)
         if self._pending_selection:
             current = str(self._pending_selection)
             self._pending_selection = None
@@ -1408,7 +1424,9 @@ class MainWindow(Review, Workspace, QMainWindow):
             if row.get("state") in ("unreadable", "interrupted", "cleanup_pending", "recording", "processing"):
                 extra = "Needs attention · " + extra
             star = "★ " if row.get("favorite") else ""
-            item = QListWidgetItem(f"{star}{row['title']}\n{extra}")
+            detail="  ·  ".join(v for v in (row["mode"],extra,row.get("tags","")) if v)
+            item = QListWidgetItem(f"{star}{row['title']}\n{detail}")
+            item.setToolTip(row["title"])
             item.setData(Qt.UserRole, str(row["folder"]))
             self.library_list.addItem(item)
             if current and str(row["folder"]) == current:
@@ -1419,12 +1437,17 @@ class MainWindow(Review, Workspace, QMainWindow):
         if hasattr(self, "library_count"):
             count = self.library_list.count()
             self.library_count.setText("1 capture" if count == 1 else f"{count} captures")
-        if self.library_list.count() and self.library_list.currentRow() < 0:
-            self.library_list.setCurrentRow(0)
-        elif self.library_list.currentItem():
-            folder = Path(self.library_list.currentItem().data(Qt.UserRole))
-            if folder != self._library_folder:
-                self._render_library_view(folder)
+        self.library_list.setVisible(bool(rows))
+        self.empty_library.setVisible(not rows)
+        filtered=bool(self.library_search.text().strip() or self.library_mode.currentData())
+        self.empty_title.setText("No matching recordings" if filtered else "Record your first conversation")
+        self.empty_help.setText("Try another search or clear the filters." if filtered else
+            "Choose a window or your microphone. Import existing audio from the toolbar.")
+        self.empty_start.setVisible(not filtered)
+        if not self.library_list.currentItem():
+            self.library_stack.setCurrentIndex(0)
+        elif requested or self.library_stack.currentIndex()==1:
+            self._show_library_item(self.library_list.currentItem())
         if getattr(self,"_memory_jump",None):
             folder,t = self._memory_jump
             self._memory_jump = None
@@ -1579,6 +1602,9 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.live_depth_box.setCurrentIndex(0)
         self.health_label.clear()
         self._last_sound = 0
+        self.level_history=[]
+        if self.live_trace:
+            self.live_trace.rootObject().setProperty("samples",[])
         self.rewind_btn.setVisible(bool(self.rewind.currentData()))
         self.rewind_btn.setText(f"Save last {self.rewind.currentData()}s")
         self.question.clear()
@@ -1588,6 +1614,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.pin_answer.setEnabled(False)
         self.live_tabs.setTabEnabled(2,self.settings["live_captions"] or use_context)
         self._assistant_mode(mode,use_context)
+        self.focus_mode.setChecked(False)
+        self._layout_live()
         self.context_panel.setVisible(use_context)
         self.ask_frame.setEnabled(True)
         self.ask_frame.setVisible(use_context)
@@ -1677,6 +1705,29 @@ class MainWindow(Review, Workspace, QMainWindow):
                 QMessageBox.warning(self,"Speaker","Use a short name without brackets or colons.")
                 return
             session.correct_name(old,target)
+
+    def _mark_now(self, text="Marked moment"):
+        if self.session and self.session.running and not self.session.paused:
+            when=self.session.elapsed()
+            self.session.add_moment("note", text, when=when)
+            self.statusBar().showMessage(f"Saved at {_clock_label(when)}", 2500)
+
+    def _caption_menu(self, pos):
+        menu=self.transcript.createStandardContextMenu()
+        text=self.transcript.textCursor().selectedText().replace("\u2029"," ").strip()
+        if self.session and self.session.running and not self.session.paused:
+            menu.addSeparator()
+            if text:
+                menu.addAction("Save selection as note now", lambda: self._mark_now(text))
+                if self.live_tabs.isTabEnabled(2) and self.send_question.isEnabled():
+                    def explain():
+                        self._ask_context()
+                        self._ask_live("Explain this excerpt in context: " + text[:500])
+                    menu.addAction("Explain selection", explain)
+            if self.settings["speaker_labels"]:
+                menu.addAction("Correct speaker…", self._correct_speaker)
+        menu.exec(self.transcript.viewport().mapToGlobal(pos))
+        menu.deleteLater()
 
     def bookmark(self) -> None:
         if self.session and not self._busy:
@@ -1855,10 +1906,13 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.live_depth_box.setCurrentIndex(0)
         self.health_label.clear()
         self._last_sound = 0
+        self.level_history=[]
+        if self.live_trace:
+            self.live_trace.rootObject().setProperty("samples",[])
         self.rewind_btn.setVisible(bool(self.rewind.currentData()))
         self.rewind_btn.setText(f"Save last {self.rewind.currentData()}s")
         self.question.clear()
-        self.nav_capture.setText("Capture")
+        self.nav_capture.setText("+ Record")
         if self._listener:
             try:
                 self._listener.stop()
@@ -1892,7 +1946,10 @@ class MainWindow(Review, Workspace, QMainWindow):
             self.record_banner.setText("Paused" if self.session.paused else "Recording")
         if hasattr(self, "process_steps") and self._busy:
             self.process_steps.setText(text)
-        self.side_status.setText(text)
+        self.side_status.setText(self.side_status.fontMetrics().elidedText(text,Qt.ElideRight,180))
+        self.side_status.setToolTip(text)
+        if text and text!="Ready" and not self.session and self.isVisible():
+            self.statusBar().showMessage(text,4500)
         self.tray.setToolTip(text)
         self._refresh_capture_summary()
 
@@ -1954,10 +2011,10 @@ class MainWindow(Review, Workspace, QMainWindow):
             stamp = f"{int(current_start)//60:02d}:{int(current_start)%60:02d}"
             body = escape(" ".join(current_parts))
             label = escape(current_speaker or "Voice")
-            color = "#56675f" if current_draft else "#173b32"
+            color = ("#abc0b8" if current_draft else "#ecf3ef") if self.dark else ("#596b66" if current_draft else "#1c2927")
             suffix = " · draft" if current_draft else " · check wording" if current_uncertain else ""
             if current_uncertain:
-                color = "#93410d"
+                color = "#ffd391" if self.dark else "#93410d"
             blocks.append(
                 f"<p style='margin:0 0 14px 0; color:{color};'><b>{label}</b> &nbsp; <small>{stamp}{suffix}</small><br>{body}</p>"
             )
@@ -2055,6 +2112,7 @@ class MainWindow(Review, Workspace, QMainWindow):
             self.capture_stack.setCurrentIndex(0)
         self.start_btn.setEnabled(not recording and not self._busy)
         self.pause_btn.setEnabled(recording)
+        self.mark_btn.setEnabled(recording and not (self.session and self.session.paused))
         self.shot_btn.setEnabled(recording and bool(self.session and self.session.grabber))
         self.shot_btn.setVisible(bool(self.session and self.session.grabber))
         self.stop_btn.setEnabled(recording)
@@ -2110,11 +2168,15 @@ class MainWindow(Review, Workspace, QMainWindow):
         mic, app = self.session.levels()
         from .companion import health
         peak = max(mic,app)
+        if self.live_trace and not self.session.paused:
+            self.level_history=(self.level_history+[peak])[-24:]
+            self.live_trace.rootObject().setProperty("samples",[0.]*(24-len(self.level_history))+self.level_history)
+        self.mark_btn.setEnabled(not self.session.paused)
         if peak >= .03 or self.session.paused:
             self._last_sound = seconds
         message, alert = health(self.session,warning,peak,seconds-getattr(self,"_last_sound",0))
         self.health_label.setText(message)
-        self.health_label.setStyleSheet("color:#a34813;font-weight:600" if alert else "color:#356054")
+        self.health_label.setStyleSheet(("color:#ffd391" if self.dark else "color:#98420b") if alert else "")
         self.rewind_btn.setEnabled(not self.session.paused and seconds>=1)
         self.mic_meter.setValue(int(mic * 100))
         self.app_meter.setValue(int(app * 100))
@@ -2195,23 +2257,28 @@ class MainWindow(Review, Workspace, QMainWindow):
         if not current:
             return
         folder = Path(current.data(Qt.UserRole))
+        self.library_stack.setCurrentIndex(1)
         if folder == self._library_folder:
             return
         self._render_library_view(folder)
 
     def _clear_library_view(self, message: str = "") -> None:
         if message:
+            self.context_rail.hide()
+            self.has_rail=False
             self._thumb_token += 1
         while self.library_layout.count():
             item = self.library_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
                 widget.deleteLater()
             elif item.layout():
                 nested = item.layout()
                 while nested.count():
                     child = nested.takeAt(0).widget()
                     if child:
+                        child.hide()
                         child.deleteLater()
                 nested.deleteLater()
         if message:
@@ -2229,6 +2296,9 @@ class MainWindow(Review, Workspace, QMainWindow):
         try:
             view = build_timeline(folder, persist=False)
         except Exception as exc:
+            self._library_folder = None
+            self.library_stack.setCurrentIndex(0)
+            self.set_status(f"Cannot load this capture. {exc}")
             self._clear_library_view(f"Cannot load this capture. {exc}")
             return
         details = view["details"]
@@ -2239,6 +2309,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         self._thumb_token += 1
         token = self._thumb_token
         self._clear_library_view()
+        self.library_stack.setCurrentIndex(1)
+        self.library_preview.verticalScrollBar().setValue(0)
         title = QLabel(details["title"])
         title.setTextFormat(Qt.PlainText)
         title.setObjectName("pageTitle")
@@ -2253,7 +2325,7 @@ class MainWindow(Review, Workspace, QMainWindow):
                 details.get("app"),
                 "1 frame" if details.get("screenshots")==1 else f"{details.get('screenshots') or 0} frames",
             )
-            if part
+            if part and part!="Unknown app"
         )
         meta_label = QLabel(meta)
         meta_label.setObjectName("muted")
@@ -2266,31 +2338,40 @@ class MainWindow(Review, Workspace, QMainWindow):
             meta_label.setTextFormat(Qt.PlainText)
             meta_label.setText(meta_label.text()+"  ·  "+", ".join(tags))
         self.library_layout.addWidget(meta_label)
-        key = next((h for h in view["meta"].get("highlights",[]) if h.get("kind") in ("Decision","Finding","Action")),None)
-        if key and not view["meta"].get("notes_stale"):
-            lead = QPushButton(f'{key["kind"]}  ·  {_clock_label(key["time"])}    {key["text"][:75]}')
-            lead.setToolTip(key["text"])
-            lead.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
-            lead.clicked.connect(lambda: self._jump(key["time"]))
-            self.library_layout.addWidget(lead)
         self.library_find = QLineEdit()
         self.library_find.setPlaceholderText("Find in transcript or screen text · Enter for next")
         self.library_find.textChanged.connect(self._filter_library_chapters)
         self.library_find.returnPressed.connect(self._next_match)
         self._match_index = -1
+
+        if hasattr(self,"review_mode"):
+            self.review_mode.deleteLater()
+        self.review_mode = QComboBox(self.library_body)
+        self.review_mode.addItems(["Transcript","Summary","Tutorial","Study cards","Moments"])
+        self.review_mode.hide()
+        tools=QHBoxLayout()
+        self.review_buttons=[]
+        for i in (0,1,4):
+            b=control(self.review_mode.itemText(i),lambda _,i=i:self.review_mode.setCurrentIndex(i),"nav")
+            b.setCheckable(True)
+            self.review_buttons.append((i,b))
+            tools.addWidget(b)
+        tools.addWidget(self.library_find,1)
+        self.library_find.setPlaceholderText("Find in recording")
+        study=QPushButton("Learn")
+        learning=QMenu(study)
+        for i in (2,3):
+            learning.addAction(self.review_mode.itemText(i),lambda _,i=i:self.review_mode.setCurrentIndex(i))
+        study.setMenu(learning)
+        tools.addWidget(study)
+        self.learning_button=study
+        self.library_layout.addLayout(tools)
         self._review_strip(view,folder)
+        self._build_rail(view)
         from .insights import align
         align(view)
-        self.review_mode = QComboBox()
-        self.review_mode.addItems(["Conversation","Summary & notes","Tutorial","Study cards"])
-        tools = QHBoxLayout()
-        tools.addWidget(self.review_mode)
-        tools.addWidget(self.library_find,1)
-        if speakers:
-            fix = QPushButton("Edit speakers")
-            fix.clicked.connect(self._edit_library_transcript)
-            tools.addWidget(fix)
-        self.library_layout.addLayout(tools)
+        self.empty_moments=QLabel("Mark a moment, add a note or save a frame to find it here.")
+        self.library_layout.addWidget(self.empty_moments)
         self.guide_panels = {}
         self.guide_slot = self.library_layout.count()
         overview_start = self.library_layout.count()
@@ -2379,6 +2460,7 @@ class MainWindow(Review, Workspace, QMainWindow):
         self.overview_widgets = [self.library_layout.itemAt(i).widget() for i in range(overview_start,self.library_layout.count())]
         audio = kept_audio_path(folder)
         if hasattr(self, "play_btn"): 
+            self.play_btn.setVisible(audio is not None)
             self.play_btn.setEnabled(audio is not None)
             self.play_btn.setText("Play audio" if audio is not None else "No audio kept")
         self.redo_btn.setEnabled(audio is not None)
@@ -2391,6 +2473,7 @@ class MainWindow(Review, Workspace, QMainWindow):
             empty.setObjectName("muted")
             self.library_layout.addWidget(empty)
         shot_number = {shot["file"]: index + 1 for index, shot in enumerate(view["shots"])}
+        self.inline_frames=[]
         self._chapter_widgets = []
         for chapter in view["chapters"]:
             card = self._chapter_card(chapter, shot_number, len(view["shots"]))
@@ -2408,7 +2491,12 @@ class MainWindow(Review, Workspace, QMainWindow):
         self._load_library_thumbs(token, view["shots"])
 
     def _review_section(self,index):
-        if index>=2 and index not in self.guide_panels:
+        for i,button in self.review_buttons:
+            button.setChecked(i==index)
+        self.learning_button.setText(self.review_mode.itemText(index) if index in (2,3) else "Learn")
+        self.related_panel.setVisible(index==1 and self.related_layout.count()>0)
+        self.empty_moments.setVisible(index==4 and self.strip is None)
+        if index in (2,3) and index not in self.guide_panels:
             from .explore import guide_panel
             panel = guide_panel(self,self._library_view,index==3)
             self.guide_panels[index] = panel
@@ -2416,13 +2504,14 @@ class MainWindow(Review, Workspace, QMainWindow):
         for i,panel in self.guide_panels.items():
             panel.setVisible(index==i)
         if self.strip is not None:
-            self.strip.setVisible(index<2)
-            self.timeline_header.setVisible(index<2)
+            self.strip.setVisible(index==4)
+            self.timeline_header.setVisible(index==4)
         self.library_preview.verticalScrollBar().setValue(0)
         for widget in self.overview_widgets:
             if widget:
                 widget.setVisible(index==1)
         self.library_find.setVisible(index==0)
+        self._rail_visibility()
         if index:
             for card,_ in self._chapter_widgets:
                 card.hide()
@@ -2433,43 +2522,40 @@ class MainWindow(Review, Workspace, QMainWindow):
         card = QFrame()
         card.setObjectName("speechCard")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setContentsMargins(4, 4, 8, 8)
         start = _clock_label(chapter.get("start") or 0)
         end = _clock_label(chapter.get("end") or chapter.get("start") or 0)
-        head = QPushButton(start if start == end else f"{start} – {end}")
-        head.clicked.connect(lambda: self._jump(chapter["start"]))
-        layout.addWidget(head,alignment=Qt.AlignLeft)
-        for t,kind,text in chapter.get("annotations",[]):
-            if any(text.strip()==r.get("text","").strip() for r in chapter.get("speech",[])):
-                text = ""
-            note = QLabel(f"{_clock_label(t)}   {kind}" + ("   ·   "+text if text else ""))
-            note.setTextFormat(Qt.PlainText)
-            note.setWordWrap(True)
-            note.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            note.setObjectName("annotation" if kind!="Marked" else "myAnnotation")
-            layout.addWidget(note)
-        runs = []
-        last = None
-        for segment in chapter.get("speech") or []:
-            who = segment.get("speaker") or ""
-            text = (segment.get("text") or "").strip()
-            if not text:
-                continue
-            if runs and last == who:
-                runs[-1] += " " + text
+        if not chapter.get("speech"):
+            layout.addWidget(control(start,lambda:self._jump(chapter["start"])),alignment=Qt.AlignLeft)
+        runs=[]
+        for segment in chapter.get("speech",[]):
+            name=segment.get("speaker") or "Voice"
+            if runs and runs[-1][0]==name:
+                runs[-1][1]+=" "+segment.get("text","")
             else:
-                runs.append((who + ": " if who else "") + text)
-            last = who
-        body = QLabel("\n".join(runs) or "No speech in this stretch.")
-        body.setTextFormat(Qt.PlainText)
-        body.setWordWrap(True)
-        body.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        layout.addWidget(body)
+                runs.append([name,segment.get("text",""),segment.get("start",chapter["start"])])
+        for name,text,seconds in runs:
+            speaker=control(name,self._edit_library_transcript)
+            speaker.setToolTip("Edit speaker names or correct this transcript")
+            line=QHBoxLayout()
+            line.addWidget(speaker)
+            line.addWidget(control(_clock_label(seconds),lambda _,s=seconds:self._jump(s)))
+            line.addStretch()
+            layout.addLayout(line)
+            body=QLabel(text)
+            body.setTextFormat(Qt.PlainText)
+            body.setObjectName("reading")
+            body.setWordWrap(True)
+            body.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            layout.addWidget(body)
         shots = chapter.get("shots") or []
         if shots:
             flow = FlowLayout(spacing=8)
             for shot in shots:
-                flow.addWidget(self._shot_card(shot, shot_number.get(shot["file"], 0), shot_total))
+                frame=self._shot_card(shot, shot_number.get(shot["file"], 0), shot_total)
+                if shot_number.get(shot["file"])==1:
+                    self.inline_frames.append(frame)
+                flow.addWidget(frame)
             layout.addLayout(flow)
         return card
 
@@ -3058,6 +3144,8 @@ class MainWindow(Review, Workspace, QMainWindow):
         if self.mode == "Auto":
             self.mode_hint.setText(f"Auto selected {mode}. Sources stay as shown. Choose a preset to override.")
         self.capture_summary.setText(f"{mode}  ·  {target}")
+        self.banner.setText(privacy)
+        self.banner.setToolTip(f"{audio} · {shots} · {privacy}")
         if self.banner.text() in ("Ready", "Choose a window", "Choose audio"):
             self.banner.setText("Choose audio" if not bits else "Choose a window" if self._needs_window() and not window else "Ready")
         if hasattr(self, "start_btn") and not self.session and not self._busy:
@@ -3093,25 +3181,19 @@ class MainWindow(Review, Workspace, QMainWindow):
         if not hasattr(self, "setup_splitter"):
             return
         narrow = self.width() < 820
-        orientation = Qt.Vertical if narrow else Qt.Horizontal
-        if self.setup_splitter.orientation() != orientation:
-            self.setup_splitter.setOrientation(orientation)
-            if narrow:
-                self.setup_splitter.setSizes([220, 260])
-            else:
-                self.setup_splitter.setSizes([300, 540])
+        orientation = Qt.Horizontal
         if hasattr(self, "record_splitter") and self.record_splitter.orientation() != orientation:
             self.record_splitter.setOrientation(orientation)
         if hasattr(self, "shots"):
             edge = 140 if narrow else 180
             self.shots.setIconSize(QSize(edge, int(edge * 0.56)))
         compact = self.height() < 640
-        if hasattr(self, "mode_hint"):
-            self.mode_hint.setVisible(True)
-        if hasattr(self, "plan_detail"):
-            self.plan_detail.setVisible(self.height() >= 620)
-        if hasattr(self, "sidebar"):
-            self.sidebar.setFixedWidth(168 if self.width() < 900 else 196)
+        self._rail_visibility()
+        if self.live_trace:
+            self.live_trace.setVisible(self.width()>=900)
+        self.side_status.setVisible(self.width()>=960)
+        if hasattr(self,"assistant_docked"):
+            self._layout_live()
 
     def _rescale_previews(self) -> None:
         if hasattr(self, "preview_image") and not self._setup_preview_pix.isNull():
@@ -3450,65 +3532,6 @@ class MainWindow(Review, Workspace, QMainWindow):
             self._listener.start()
         except Exception as exc:
             self.set_status(f"Shortcuts unavailable: {exc}")
-
-
-STYLE = """
-QMainWindow, QWidget { background: #f7f6f0; color: #183e35; font: 14px "Segoe UI"; }
-QScrollArea { background: transparent; border: 0; }
-QLabel, QCheckBox { background: transparent; }
-QTextEdit#captions { color: #173b32; font: 16px "Segoe UI"; padding: 18px; border-radius: 14px; }
-#annotation { background: #e6f2ec; color: #1c493d; padding: 9px; border-radius: 7px; }
-#myAnnotation { background: #ffecd9; color: #703b1d; padding: 9px; border-radius: 7px; }
-#hero { background: #193f37; border-radius: 20px; }
-#eyebrow { color: #b6e2c6; font: bold 12px "Segoe UI"; }
-#heroTitle { color: #fffaf0; font: 32px Georgia; }
-QPushButton#accent { background: #ffc098; color: #163d32; font-weight: bold; }
-QPushButton:focus { border: 2px solid #61a78b; }
-QTabWidget::pane { border: none; padding-top: 8px; }
-QTabBar::tab { background: #e4ede6; color: #183e35; padding: 9px 14px; margin-right: 4px; border-radius: 8px; }
-QTabBar::tab:selected { background: #193f37; color: white; }
-#sidebar { background: #183e35; }
-#sidebar QLabel { color: #f9fafb; background: transparent; }
-#sidebar #muted { color: #9ca3af; }
-#wordmark { font: 22px "Segoe UI"; font-weight: 600; letter-spacing: -0.4px; }
-#pageTitle { font: 24px "Segoe UI"; font-weight: 600; color: #183e35; }
-#banner { font: 14px "Segoe UI"; }
-#statusPill { background: #e1f1e7; color: #1a5440; border-radius: 8px; padding: 7px 10px; }
-#recordPill { background: #b91c1c; color: white; border-radius: 8px; padding: 5px 10px; font: 13px "Segoe UI"; }
-#muted { color: #51665e; }
-#card { background: #ffffff; border: 1px solid #dce5dc; border-radius: 12px; }
-#cardTitle { font: 15px "Segoe UI"; font-weight: 600; color: #183e35; }
-#preview { background: #e9eee7; border-radius: 10px; color: #51665e; }
-#summary { color: #183e35; font: 14px "Segoe UI"; }
-#speechCard { background: #ffffff; border: 1px solid #dce5dc; border-radius: 10px; }
-#shotCard { background: #f8fafc; border: 1px solid #dce5dc; border-radius: 10px; }
-QToolButton { background: transparent; color: #183e35; border: 0; padding: 4px 0; font: 13px "Segoe UI"; }
-#timer { font: 24px "Segoe UI"; font-weight: 600; color: #183e35; min-width: 90px; }
-QPushButton { background: #e9eee7; color: #183e35; border: 0; border-radius: 8px; padding: 8px 12px; }
-QPushButton:hover { background: #dce5dc; }
-QPushButton:disabled { background: #dce5dc; color: #9ca3af; }
-QPushButton#primary { background: #183e35; color: white; }
-QPushButton#primary:disabled { background: #dce5dc; color: #53695e; }
-QPushButton#primary:hover { background: #285a4d; }
-QPushButton#danger { background: #b91c1c; color: white; }
-QPushButton#danger:disabled { background: #dce5dc; color: #9ca3af; }
-QPushButton#chip, QPushButton#source { background: #ffffff; border: 1px solid #d1d5db; }
-QPushButton#chip:hover, QPushButton#source:hover { background: #f3f4f6; }
-QPushButton#chip:checked, QPushButton#source:checked { background: #183e35; color: white; border-color: #183e35; }
-QPushButton#nav { background: transparent; color: #d1d5db; text-align: left; padding: 10px 12px; border-radius: 8px; }
-QPushButton#nav:hover { background: #285a4d; color: white; }
-QPushButton#nav:checked { background: #285a4d; color: white; }
-QLineEdit, QTextEdit, QComboBox, QListWidget, QTreeWidget { background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
-QListWidget::item, QTreeWidget::item { padding: 6px; }
-QListWidget::item:selected, QTreeWidget::item:selected { background: #e1f1e7; color: #183e35; }
-QProgressBar { background: #ffffff; border: 1px solid #dce5dc; border-radius: 6px; text-align: center; height: 16px; }
-QProgressBar::chunk { background: #68b997; border-radius: 6px; }
-#hud { background: #183e35; border-radius: 12px; }
-#hud QLabel { color: #f9fafb; background: transparent; }
-#hudClock { font: 18px "Segoe UI"; font-weight: 600; }
-#recDot { color: #fca5a5; font-size: 18px; }
-#hud QPushButton { background: #285a4d; color: white; }
-"""
 
 
 def main() -> None:

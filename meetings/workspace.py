@@ -1,4 +1,4 @@
-"""Home, reminders and review actions shared by the desktop views."""
+"""Follow-ups, reminders and review actions shared by the desktop views."""
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,88 +28,7 @@ def label(text, style="muted"):
     return w
 
 
-class Banner(QFrame):
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        if self.width() < 750:
-            return
-        from PySide6.QtGui import QPainter, QColor
-        import math
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        for i in range(32):
-            h = int(5 + (24 + 70 * math.sin(i * .15)**2) * math.cos(i * .43)**2)
-            painter.setBrush(QColor("#ffbc91" if i == 30 else "#94d4ae"))
-            painter.drawRoundedRect(self.width()-310+i*9, (self.height()-h)//2, 5, h, 2, 2)
-        painter.end()
-
-
 class Workspace:
-    def _home_page(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(30, 26, 30, 26)
-        layout.setSpacing(14)
-        layout.addWidget(label("Home", "pageTitle"))
-        hero = Banner()
-        hero.setObjectName("hero")
-        panel = QVBoxLayout(hero)
-        panel.setContentsMargins(26, 22, 26, 22)
-        panel.setSpacing(12)
-        panel.addWidget(label("MOMENTO   /   ON THIS DEVICE", "eyebrow"))
-        self.home_title = label("Capture a conversation", "heroTitle")
-        panel.addWidget(self.home_title)
-        row = QHBoxLayout()
-        self.new_capture = button("New capture", lambda: self._show_page(0))
-        self.new_capture.setObjectName("accent")
-        row.addWidget(self.new_capture)
-        row.addWidget(button("Voice note", self._voice_note))
-        row.addWidget(button("Import", self._import))
-        row.addStretch()
-        panel.addLayout(row)
-        layout.addWidget(hero)
-        title = QHBoxLayout()
-        title.addWidget(label("Recent captures", "cardTitle"), 1)
-        title.addWidget(button("Today’s digest", lambda: self._explore_memory(daily=True)))
-        title.addWidget(button("Ask memory", self._explore_memory))
-        title.addWidget(button("View library", lambda: self._show_page(1)))
-        layout.addLayout(title)
-        self.recent = QListWidget()
-        self.recent.itemClicked.connect(self._open_recent)
-        self.recent.itemActivated.connect(self._open_recent)
-        layout.addWidget(self.recent, 1)
-        self.home_tasks = button("Reminders", lambda: self._show_page(4))
-        layout.addWidget(self.home_tasks)
-        return page
-
-    def _refresh_home(self):
-        self.home_title.setText("Recording in progress" if self.session and self.session.running else
-                                "Working on your capture" if self._busy else "Capture a conversation")
-        self.new_capture.setText("Return to capture" if self.session else "New capture")
-        self.recent.clear()
-        for folder in store.list_meetings()[:8]:
-            if self.session and folder == self.session.folder:
-                continue
-            try:
-                row = store.meeting_summary(folder)
-                item = QListWidgetItem(row["title"] + "    ·    " + "   ".join(
-                    str(v) for v in (row["mode"], row["started"], row["duration"]) if v))
-                item.setData(Qt.UserRole, str(folder))
-                self.recent.addItem(item)
-            except Exception:
-                continue
-        if not self.recent.count():
-            self.recent.addItem("Record a short voice note or import audio to get started.")
-        count = sum(not r.get("done") for r in moments.load_reminders())
-        self.home_tasks.setText(f"Reminders    ·    {count} open")
-
-    def _open_recent(self, item):
-        self._pending_selection = item.data(Qt.UserRole)
-        self.library_search.clear()
-        self.library_mode.setCurrentIndex(0)
-        self._show_page(1)
-
     def _voice_note(self):
         if not self.session and not self._busy:
             self._set_mode("Voice note")
@@ -119,7 +38,11 @@ class Workspace:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
-        layout.addWidget(label("Reminders", "pageTitle"))
+        top=QHBoxLayout()
+        top.addWidget(label("Follow-ups", "pageTitle"),1)
+        top.addWidget(button("Today’s digest", lambda:self._explore_memory(daily=True)))
+        top.addWidget(button("Project timeline", lambda:self._explore_memory(projects=True)))
+        layout.addLayout(top)
         layout.addWidget(label("Notifications run while Momento is open. Times are local."))
         self.tasks = QListWidget()
         self.tasks.setWordWrap(True)
@@ -273,7 +196,7 @@ class Workspace:
         self._busy = self._library_retranscribe = False
         if self.session and self.session.folder:
             self._schedule_expiry(self.session.folder)
-        self.nav_capture.setText("Capture")
+        self.nav_capture.setText("+ Record")
         self.session = None
         self._set_recording_ui(False)
         self.set_status(reason)
@@ -528,65 +451,6 @@ class Workspace:
             self.bridge.finished.emit(str(folder))
         self.set_status("Regenerating notes…")
         self._run_job(generate)
-
-    def _ask_results(self):
-        if self._busy or self.session:
-            return
-        folders = [Path(self.library_list.item(i).data(Qt.UserRole)) for i in range(self.library_list.count())]
-        self._ask_folders(folders[:12])
-
-    def _ask_folders(self,folders):
-        if not folders or self._busy or self.session:
-            return
-        question, ok = QInputDialog.getText(self, "Ask matching captures",
-            f"Question for local AI across the {min(len(folders), 12)} selected transcripts")
-        if not ok or not question.strip():
-            return
-        def answer():
-            from .intelligence import claims, stamp
-            from .edits import load_capture_segments
-            import re
-            tokens = set(re.findall(r"\w{3,}", question.casefold()))
-            sample = []
-            for folder in folders[:12]:
-                turns = load_capture_segments(folder)
-                metadata = store.read_json(folder / "meeting.json") if (folder / "meeting.json").exists() else {}
-                from .insights import combined_sources
-                turns = combined_sources(turns,metadata)
-                title = str(metadata.get("title") or folder.name) + " · " + str(metadata.get("started",""))
-                rank = lambda r: len(tokens.intersection(re.findall(r"\w+", r["text"].casefold())))
-                top = sorted(turns,key=rank, reverse=True)[:max(1,45//len(folders))]
-                for r in sorted(top,key=lambda r:r["start"]):
-                    sample.append(dict(r,title=title,speaker=title+" / "+str(r.get("speaker",""))))
-            facts = claims(sample, question)
-            lines = [f"{r['text']}\n{sample[r['source']]['title']} [{stamp(r)}] {r['quote']}" for r in facts]
-            self.bridge.answer.emit("Selected excerpts only.\n\n" + ("\n\n".join(lines) or "No supporting passage found."))
-        self.set_status("Checking matching captures…")
-        self._run_job(answer)
-
-    def _ask(self):
-        folder = self._selected_library_folder()
-        if not folder or self.session:
-            return
-        question, ok = QInputDialog.getText(self, "Ask this capture", "Question for local AI")
-        if ok and question.strip():
-            from .intelligence import ask
-            self.set_status("Checking the transcript…")
-            self._run_job(lambda: self.bridge.answer.emit(ask(folder, question)))
-
-    def _answer_ready(self, text):
-        self._busy = False
-        self.set_status("Ready")
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Local answer · verify against the transcript")
-        layout = QVBoxLayout(dialog)
-        body = QTextEdit()
-        body.setReadOnly(True)
-        body.setPlainText(text)
-        layout.addWidget(body)
-        layout.addWidget(button("Close", dialog.accept))
-        dialog.resize(640, 480)
-        dialog.exec()
 
     def _import(self):
         if self.session or self._busy:
