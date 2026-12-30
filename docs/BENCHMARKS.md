@@ -49,3 +49,7 @@ The 0.10 reader pinned the first frame and had no chapter selector. The new synt
 ## 0.12.0 compared with 0.11.0
 
 For the same 25-row fixture, a repeat Ask with persistence enabled made 6 vector calls versus 11 in 0.11. This counts calls with a mocked encoder, not elapsed time. Tests verify changed blocks are recomputed, corrupt files recover and project comparisons exclude other projects. 87 tests passed.
+
+## 1.0.0-rc.1 compared with 0.12.0
+
+0.12 required separate setup and launch steps and did not generate a checksum manifest. The candidate combines first setup and launch on Windows with Python 3.13 installed. Update notifications are off by default. Added release ordering and malformed tag tests. 88 local tests passed. No stable certification is implied.

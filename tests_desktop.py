@@ -198,6 +198,13 @@ class Desktop(unittest.TestCase):
         _,rows=memory.compare_recent("A")
         self.assertEqual([(r["title"],r["start"]) for r in rows],[("2",2),("1",1)])
 
+    def test_update_channels(self):
+        from meetings import updates
+        self.assertTrue(updates.newer("1.0.0-rc.1","v1.0.0"))
+        self.assertTrue(updates.newer("0.9.0","v0.10.0"))
+        for tag in ("v0.6.0","v1.0.0","v2.0.0-rc.1","../../example"):
+            self.assertFalse(updates.newer("1.0.0",tag))
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

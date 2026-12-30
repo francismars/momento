@@ -19,4 +19,6 @@ Use a protected disk. Back up profiles under the same Windows account. Test reco
 
 Time machine is opt-in per session and only works during active recording. The rolling buffer extends up to about two minutes in memory. An explicit export creates a separate unprotected WAV file. Pausing cuts off access to earlier samples on resume. The usual temporary audio handling still applies.
 
-Memory reads saved captures across the Library regardless of visible search filters. Project tags limit its scope. Search uses local embeddings if available. A question can send the selected excerpts to local Ollama. A digest runs without a model. Copying results includes their source excerpts on the system clipboard.
+Ask searches the scope selected in the dialog. Daily digests and comparisons use their own project and date filters. Project tags limit its scope. Search uses local embeddings if available. A question can send the selected excerpts to local Ollama. A digest runs without a model. Copying results includes their source excerpts on the system clipboard.
+
+Manual update checks and optional launch checks contact the public GitHub releases API. GitHub receives normal request metadata including the IP address. No recording data is included. Offline mode suppresses these checks. Momento never executes an update automatically.

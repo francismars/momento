@@ -1,5 +1,6 @@
 """Build the allowlisted source archive and per-user Windows bootstrapper."""
 from pathlib import Path
+import hashlib
 import os
 import subprocess
 import zipfile
@@ -9,8 +10,8 @@ import sys
 ROOT = Path(__file__).resolve().parent
 MODULES = """__init__ __main__ app audio benchmark brand catalog checks edits export history
 intelligence live_mind modes moments notes ocr prepare screen session settings speakers store
-design companion explore memory inference semantic captions context vault vad insights profiles review voices enrich thumbs timeline transcribe windows workspace""".split()
-FILES = ["docs/media/review-08.png", "meetings/SignalStrip.qml", "docs/media/captions-06.png", "docs/media/library-06.png", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
+updates design companion explore memory inference semantic captions context vault vad insights profiles review voices enrich thumbs timeline transcribe windows workspace""".split()
+FILES = ["Start-Momento.cmd", "docs/media/review-rc.png", "docs/CANDIDATE.md", "meetings/SignalStrip.qml", "docs/media/captions-06.png", "docs/media/library-06.png", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
          "docs/ARCHITECTURE.md", "docs/BENCHMARKS.md", "docs/PRIVACY.md", "docs/DEVELOPMENT.md",
          "docs/RELEASING.md", "docs/ROADMAP.md", "docs/HISTORY.md", "docs/AI-MODELS.md", "LICENSE", "NOTICE.md", "Momento-Meetings.cmd", "Setup-Desktop.cmd", "README.md", "requirements-meetings.txt",
          "tests_meetings.py", "tests_desktop.py", "tests_ui.py", "brand/momento.ico",
@@ -40,6 +41,9 @@ def build():
                     "/resource:" + str(package) + ",desktop.zip", "/out:" + str(setup), "DesktopSetup.cs"], check=True)
     if package.read_bytes() not in setup.read_bytes():
         raise ValueError("Installer payload does not match the tested archive.")
+    (dist/"SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
+        for file in (package,setup)),encoding="ascii")
     print("Verified embedded bytes and extracted release", setup, package)
     if "--run-verification" in sys.argv:
         subprocess.run([str(setup), "--verify"], check=True)

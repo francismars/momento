@@ -38,3 +38,4 @@ voice-profiles.tmp
 *.tmp
 *.partial
 installed.flag
+.setup-ready

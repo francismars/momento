@@ -151,6 +151,7 @@ class FlowLayout(QLayout):
 
 
 class Bridge(QObject):
+    release_checked = Signal(str,bool)
     status = Signal(str)
     transcript = Signal(str)
     captions = Signal(object)
@@ -262,6 +263,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.pages.addWidget(self._settings_page())
         self.pages.addWidget(QWidget())  # Reserved page index for legacy links.
         self.pages.addWidget(self._tasks_page())
+        self.bridge.release_checked.connect(self._release_checked)
         self.bridge.results.connect(self._display_results)
         self.bridge.candidate.connect(self._review_revision)
         self.bridge.error.connect(self._failed_job)
@@ -327,6 +329,42 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._show_page(1)
         self._schedule_expiry()
         QTimer.singleShot(800, self._warmup_speech)
+        if self.settings["check_updates"] and not self.settings["offline"]:
+            QTimer.singleShot(2500,lambda:self._check_release(False))
+
+    def _check_release(self,manual):
+        from . import updates, __version__
+        if self.offline.isChecked():
+            if manual:
+                self.statusBar().showMessage("Offline mode is enabled.",4000)
+            return
+        if not self.update_button.isEnabled() or (not manual and not self.auto_updates.isChecked()):
+            return
+        self.update_button.setEnabled(False)
+        def work():
+            try:
+                tag=updates.check(__version__)
+            except Exception:
+                tag="error"
+            try:
+                self.bridge.release_checked.emit(tag,manual)
+            except RuntimeError:
+                pass
+        threading.Thread(target=work,daemon=True).start()
+
+    def _release_checked(self,tag,manual):
+        from .updates import RELEASES
+        from PySide6.QtGui import QDesktopServices
+        self.update_button.setEnabled(True)
+        if tag in ("","error"):
+            if manual:
+                self.statusBar().showMessage("Unable to reach GitHub." if tag else "No newer stable release.",5000)
+            return
+        if manual:
+            if QMessageBox.question(self,"Momento",f"Open the release page for {tag}?")==QMessageBox.Yes:
+                QDesktopServices.openUrl(QUrl(RELEASES+"/tag/"+tag))
+        else:
+            self.statusBar().showMessage(f"Momento {tag} available. Check for updates in Settings.",15000)
 
     def _capture_page(self) -> QWidget:
         page = QWidget()
@@ -1195,6 +1233,12 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.offline = QCheckBox("Offline only · prevent speech model downloads")
         self.offline.setChecked(self.settings["offline"])
         after_layout.addWidget(self.offline)
+        self.auto_updates=QCheckBox("Check GitHub for stable releases on launch")
+        self.auto_updates.setChecked(self.settings.get("check_updates",False))
+        after_layout.addWidget(self.auto_updates)
+        from . import __version__
+        self.update_button=control("Check for updates  ·  "+__version__,lambda:self._check_release(True))
+        after_layout.addWidget(self.update_button)
         self.shortcut_fields = []
         shortcuts = FlowLayout(spacing=8)
         for key, name in zip(self.settings["shortcuts"], ("Screenshot", "Save recap", "Pause", "Stop")):
@@ -2244,6 +2288,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             return
         self.settings["shortcuts"] = letters
         self.settings["persist_vectors"] = self.persist_vectors.isChecked()
+        self.settings["check_updates"] = self.auto_updates.isChecked()
         self.settings["offline"] = self.offline.isChecked()
         self.settings["temporary_audio"] = self.temporary_audio.isChecked()
         self.settings["note_focus"] = self.note_focus.text().strip()

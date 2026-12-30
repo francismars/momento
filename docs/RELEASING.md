@@ -6,3 +6,5 @@
 4. From a clean checkout run `python build_desktop.py`. Use `--run-verification` where Windows allows the unsigned executable. Inspect the archive and confirm it includes license and notices. Test the installer on a disposable account before declaring a stable release.
 5. Create an annotated tag such as `git tag -a v0.6.0 -m "Momento Desktop 0.6.0"`. Push main and the specific tag. Never move a published tag.
 6. Attach the ZIP, installer, SHA256SUMS and synthetic demos to a draft release. Compare downloaded checksums with the local files, then publish. Keep prior releases available for rollback. Use a new patch version for fixes.
+
+For candidates use a tag such as v1.0.0-rc.1. The build writes SHA256SUMS beside the files. If the installer is signed later, regenerate and verify the checksum manifest before distribution.

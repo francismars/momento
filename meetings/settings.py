@@ -41,6 +41,7 @@ DEFAULTS = {
     "live_ai": True,
     "protect_library": True,
     "persist_vectors": False,
+    "check_updates": False,
 }
 
 
@@ -99,6 +100,7 @@ def _normalize(data: dict) -> dict:
         "live_ai",
         "protect_library",
         "persist_vectors",
+        "check_updates",
     ):
         payload[key] = bool(payload[key])
     if payload["language"] not in ("auto", "en", "pt", "es"):

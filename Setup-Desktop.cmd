@@ -36,6 +36,7 @@ if errorlevel 1 goto failed
 
 if errorlevel 1 goto failed
 
+echo ready>".setup-ready"
 echo Ready. Launch Momento-Meetings.cmd.
 
 if /i not "%~1"=="unattended" pause

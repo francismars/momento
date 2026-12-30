@@ -1,4 +1,4 @@
-# Momento Desktop 0.12.0
+# Momento Desktop 1.0.0-rc.1
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -6,7 +6,7 @@ Momento records selected app audio and microphone input on Windows. Follow live 
 
 [Previous Windows preview and demos · 0.6.0](https://github.com/francismars/momento/releases/tag/v0.6.0) · [Live captions demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Captions.mp4) · [Library demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Library.mp4)
 
-![Momento showing a synthetic conversation alongside a chart](docs/media/review-08.png)
+![Momento showing a synthetic conversation alongside a chart](docs/media/review-rc.png)
 
 **Preview for Windows x64** · Python 3.13 x64 · GPL-3.0-only · Unsigned installer
 
@@ -14,7 +14,7 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 0.12.0 build
+## Try the 1.0.0-rc.1 build
 
 The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
 
@@ -32,9 +32,13 @@ During playback, use **Follow speech** to control scrolling and the chapter sele
 
 ## Start here
 
+This is an unsigned test candidate. [Test checklist and remaining gaps](docs/CANDIDATE.md) · [Measured comparisons](docs/BENCHMARKS.md)
+
+Enable launch checks under Settings to check GitHub for newer stable releases. Installation remains manual.
+
 **Existing workspace** — run Momento-Meetings.cmd. Quit the old tray process first. Keep using this launcher to see the same library. There is no need to run an installer to use the edited project.
 
-**New installation** — use Windows x64 with Python 3.13 x64 and the py launcher. Run Momento-Setup.exe for a per-user installation, or extract Momento-Desktop.zip into a writable folder and run Setup-Desktop.cmd there. Setup downloads packages, FFmpeg if needed, and the Whisper, WeSpeaker and MiniLM models. It can take several minutes. Windows speech synthesis creates a local benchmark sample if none exists. Use the same setup command to repair missing dependencies. The installer is unsigned and needs internet for setup. It adds Momento Desktop to Start after successful setup.
+**New installation** — use Windows x64 with Python 3.13 x64 and the py launcher. Run Momento-Setup.exe for a per-user installation, or extract Momento-Desktop.zip into a new writable folder and run **Start-Momento.cmd** there. Use Setup-Desktop.cmd for repairs. Setup downloads packages, FFmpeg if needed, and the Whisper, WeSpeaker and MiniLM models. It can take several minutes. Windows speech synthesis creates a local benchmark sample if none exists. Use the same setup command to repair missing dependencies. The installer is unsigned and needs internet for setup. It adds Momento Desktop to Start after successful setup.
 
 Local AI is optional. Run Ollama with qwen3.5:9b installed for enhanced notes, live analysis and Ask. For faster vision and live analysis, also install qwen3.5:2b with `ollama pull qwen3.5:2b`. Momento automatically prefers it for these tasks when available. Passive analysis can skip a frame while speech decoding is busy. The app contacts its local endpoint at 127.0.0.1 port 11434. Simple notes still work without it. Enable Offline only in Settings after provisioning to block speech model downloads. A separate faster-whisper CPU fallback needs its own locally cached weights when offline.
 

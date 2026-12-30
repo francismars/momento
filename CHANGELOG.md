@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.1 · preview
+
+Add a portable setup-and-launch command, optional stable release notifications and SHA256SUMS. Test release only, unsigned.
+
 ## 0.12.0 · preview
 
 Compare the two latest project recordings with timestamps and quotes. Optionally reuse encrypted passage vectors across sessions with Windows account protection.
