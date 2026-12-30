@@ -25,6 +25,15 @@ class Desktop(unittest.TestCase):
         store.write_json(self.meta, dict(id="test", title="Example", write_notes=False, schema=2))
         self.rows = [dict(start=0, end=2, text="Send the draft on Monday", speaker="Sam")]
 
+    def test_catalog_keeps_transcripts_off_disk(self):
+        store.write_text(self.folder / "transcript.txt", "oranges and cherries")
+        self.assertTrue(catalog.search("cherries"))
+        self.assertFalse((store.meetings_dir() / "_catalog.sqlite3").exists())
+        with catalog.LOCK:
+            db = catalog._open()
+            self.assertEqual(db.execute("pragma database_list").fetchone()[2], "")
+            self.assertEqual(db.execute("pragma temp_store").fetchone()[0], 2)
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

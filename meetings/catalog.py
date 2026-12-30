@@ -5,7 +5,7 @@ import threading
 import time
 
 _LAST_SYNC = {}
-from contextlib import closing
+
 from . import store
 
 LOCK = threading.Lock()
@@ -20,7 +20,7 @@ def _stamp(folder):
 
 
 def forget(name):
-    with LOCK, closing(_open()) as db, db:
+    with LOCK, _open() as db:
         _remove(db, name)
 
 
@@ -29,15 +29,30 @@ def _remove(db, name):
     db.execute("DELETE FROM items WHERE name=?", (name,))
 
 
+_database = None
+_profile = None
+
+
 def _open():
-    db = sqlite3.connect(store.meetings_dir() / "_catalog.sqlite3")
+    # All callers hold LOCK across the transaction, including worker threads.
+    global _database, _profile
+    root = store.meetings_dir()
+    if _database is not None:
+        if root == _profile:
+            return _database
+        _database.close()
+        _database = None
+    db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.execute("PRAGMA temp_store=MEMORY")
     db.execute("CREATE TABLE IF NOT EXISTS items(name TEXT PRIMARY KEY, stamp TEXT, summary TEXT)")
     db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(body, tokenize='trigram')")
+    _database, _profile = db, root
+    _LAST_SYNC.clear()
     return db
 
 
 def search(query="", mode="", exclude=None, cancelled=lambda: False, force=False):
-    with LOCK, closing(_open()) as db, db:
+    with LOCK, _open() as db:
         folders = {f.name: f for f in store.list_meetings() if f != exclude}
         known = dict(db.execute("SELECT name,stamp FROM items"))
         for key in known.keys() - folders.keys():
