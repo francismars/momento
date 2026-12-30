@@ -211,8 +211,8 @@ def label_wav_segments(folder, segments, meta, templates=None):
     import wave
     tracker = SpeakerTracker.for_capture(meta.get("mode", "Meeting"), meta.get("window", ""))
     tracker.templates = templates or {}
-    if meta.get("single_voice"):
-        tracker.max_speakers = 1
+    from .companion import configure
+    configure(tracker, meta)
     labeled = []
     with wave.open(str(folder / "microphone.wav")) as mic, wave.open(str(folder / "meeting.wav")) as app:
         for segment in segments:

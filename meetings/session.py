@@ -87,6 +87,9 @@ class MeetingSession:
         self.paused = False
         self.running = False
         self.live_lines: list[str] = []
+        self.name_overrides = {}
+        self._uncertain = set()
+        self.rewind_floor = 0
         self.moments: list[dict] = []
         self._meta_lock = threading.RLock()
         self._stop = threading.Event()
@@ -105,10 +108,8 @@ class MeetingSession:
         window_title = self.window.title if self.window else ""
         self.profile = profile_for(mode, window_title)
         self.speakers = SpeakerTracker.for_capture(mode, window_title)
-        if self.options.get("single_voice"):
-            self.speakers.max_speakers = 1
-            self.speakers.narrator = True
-            self.options["single_voice"] = True
+        from .companion import configure
+        configure(self.speakers, self.options)
         if self.options.get("match_voices") and self.options.get("speaker_labels", True) and self.options.get("capture_app", True):
             from .profiles import load
             self.speakers.templates = load()
@@ -119,6 +120,8 @@ class MeetingSession:
             "title": title,
             "summary_style": self.options.get("summary_style","Automatic"),
             "auto_title": self.options.get("auto_title", False),
+            "expected_speakers": self.options.get("expected_speakers",0),
+            "tags": [self.options["project"]] if self.options.get("project") else [],
             "single_voice": bool(self.options.get("single_voice")),
             "describe_images": self.options.get("describe_images", False),
             "mode": mode,
@@ -165,6 +168,7 @@ class MeetingSession:
             capture_mic=capture_mic,
             capture_app=capture_app,
         )
+        self.recorder.buffer_seconds = max(45, self.options.get("rewind",0)+2)
         self.recorder.start()
         if capture_screen:
             self.grabber = WindowGrabber(self.window.hwnd)
@@ -209,6 +213,7 @@ class MeetingSession:
         if not self.recorder:
             return
         self.paused = False
+        self.rewind_floor = self.recorder.sample_count()
         self.recorder.resume()
         if self.grabber:
             self.grabber.resume()
@@ -225,13 +230,31 @@ class MeetingSession:
                 self.on_status("Protected or blank frame. Continue with audio only.")
         return shot
 
+    def rewind_audio(self):
+        seconds = self.options.get("rewind",0)
+        if not self.running or self.paused or seconds not in (30,60,120):
+            return None
+        end = self.recorder.sample_count()
+        start = max(self.rewind_floor, end-seconds*16000)
+        if end-start < 16000:
+            return None
+        return start/16000, self.recorder.snapshot(start)[2][:end-start].copy()
+
+    def correct_name(self, old, target):
+        from .timeline import parse_live_lines
+        with self._caption_lock:
+            originals = {row["speaker"] for row in parse_live_lines("\n".join(self._stable_lines+self._draft_lines))}
+            self.name_overrides.update({s:target for s in originals if self.name_overrides.get(s,s)==old})
+        self._publish_captions()
+
     def recent_captions(self, limit: int = 12) -> list[str]:
         lines = self.corrected_lines() or self.live_lines
         return lines[-max(1, limit) :]
 
     def corrected_lines(self) -> list[str]:
         with self._caption_lock:
-            return list(self._stable_lines)
+            from .companion import renamed
+            return renamed(self._stable_lines,self.name_overrides)
 
     def ocr_language(self) -> str:
         requested = self.options.get("language") or "auto"
@@ -446,17 +469,19 @@ class MeetingSession:
 
     def _publish_snapshot(self,status):
         with self._caption_lock:
-            self.live_lines = list(self._stable_lines) + list(self._draft_lines)
+            from .companion import renamed
+            self.live_lines = renamed(self._stable_lines+self._draft_lines,self.name_overrides)
             lines = list(self.live_lines)
             draft_from = self._corrected_until
-        payload = {"lines": lines, "draft_from": draft_from}
+            uncertain = sorted(self._uncertain)
+        payload = {"lines": lines, "draft_from": draft_from, "uncertain": uncertain}
         if self.on_captions:
             self.on_captions(payload)
         elif lines:
             self.on_transcript(lines[-1])
         if status:
             self.on_caption(status)
-        corrected = list(self._stable_lines)
+        corrected = self.corrected_lines()
         state = self.mind.ingest(corrected)
         if self._stop.is_set() and not lines:
             return
@@ -590,6 +615,12 @@ class MeetingSession:
                 previous.append(text)
         with self._caption_lock:
             current = list(self._stable_lines) + list(self._draft_lines)
+            from .captions import safe_revision
+            draft = [line for line in current if start_s <= line_time(line) < end_s]
+            stamps = {line_time(line) for line in draft}
+            self._uncertain.difference_update(stamps)
+            if draft and (not replacement or safe_revision(draft,replacement) is draft):
+                self._uncertain.update(stamps)
             if replacement:
                 current = replace_span(current, start_s, end_s, replacement)
             # A quiet or failed second pass must never erase an existing caption.
@@ -597,7 +628,7 @@ class MeetingSession:
             self._draft_lines = [line for line in current if line_time(line) >= end_s]
             self._corrected_until = max(self._corrected_until,end_s)
             self._recent_texts = [line.split(": ", 1)[-1] for line in self._stable_lines[-8:]]
-        if replacement or self.live_lines:
+        if replacement or current or self.live_lines:
             self._publish_captions("Corrected captions are catching up. New lines stay draft for a few seconds.")
 
     def _final_transcript(self, language: str) -> tuple[str, list[dict]]:
@@ -609,6 +640,9 @@ class MeetingSession:
                 segments = self._label_segments(segments)
             except Exception as exc:
                 self.meta["speaker_error"] = type(exc).__name__
+            if self.name_overrides:
+                from .companion import carry_names
+                carry_names(segments,self._stable_lines+self._draft_lines,self.name_overrides)
             text = format_transcript(segments)
             if text:
                 return text, segments

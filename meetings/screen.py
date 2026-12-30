@@ -354,6 +354,11 @@ class ScreenshotKeeper:
                 self._recent_motion = max(0, self._recent_motion - 1)
                 kind = "slide" if delta >= float(self.policy.get("mean_delta") or 8.0) else "ui"
         sample = np.asarray(image.convert("RGB").resize((96,54)), dtype=np.int16)
+        # On browser videos, ignore changes confined to the tabs or recommendations.
+        if not force and self.policy.get("smart_frames",True) and self.policy.get("video_like") and self._recent_frames:
+            focus = np.abs(sample[8:51,:73]-self._recent_frames[-1][1][8:51,:73]).max(axis=2)
+            if focus.mean()<4 and np.mean(focus>25)<.02:
+                return None
         local_change = False
         if self._recent_frames and self.policy.get("smart_frames",True) and kind != "video":
             # Catch a new slide label or diagram even if most of the window stays white.
@@ -462,14 +467,18 @@ def attach_shot_context(shots: list[dict], segments: list[dict], window_title: s
         row = dict(shot)
         when = float(row.get("time") or 0.0)
         nearby = ""
+        best_distance = 2.01
         for segment in segments:
             start = float(segment.get("start") or 0.0)
             end = float(segment.get("end") or start)
-            if start - 2.0 <= when <= end + 2.0:
+            distance = max(start-when,when-end,0)
+            if distance < best_distance or (distance==0 and start==when):
+                best_distance = distance
                 speaker = str(segment.get("speaker") or "").strip()
                 text = str(segment.get("text") or "").strip()
                 nearby = f"{speaker}: {text}".strip(": ")
-                break
+                if start <= when < end:
+                    break
         row["speech"] = nearby
         if window_title and not row.get("window"):
             row["window"] = window_title

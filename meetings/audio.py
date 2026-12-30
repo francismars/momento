@@ -227,6 +227,7 @@ class MeetingRecorder:
         self._pause = threading.Event()
         self._threads: list[threading.Thread] = []
         self._lock = threading.Lock()
+        self.buffer_seconds = 45
         self._tracks = {"mic": deque(), "app": deque()}
         self._counts = {"mic": 0, "app": 0}
         self.errors = []
@@ -341,7 +342,7 @@ class MeetingRecorder:
                         track = self._tracks[kind]
                         track.append((self._counts[kind], part))
                         self._counts[kind] += len(part)
-                        while track and self._counts[kind] - track[0][0] > TARGET_RATE * 45:
+                        while track and self._counts[kind] - track[0][0] >= TARGET_RATE * self.buffer_seconds + len(track[0][1]):
                             track.popleft()
         except Exception as exc:
             self.errors.append(f"{kind}: {exc}")
