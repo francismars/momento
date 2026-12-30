@@ -1,6 +1,18 @@
 # Momento Desktop 0.6.0
 
-A Windows desktop recorder with local transcription, searchable screenshots, reminders and AI-assisted notes.
+**Find what was said, what was on screen and what you wrote down.**
+
+Momento records selected app audio and microphone input on Windows. Follow live captions, mark a decision, then search the conversation and see the frame that went with it. Speech recognition runs locally. Optional AI uses Ollama.
+
+[Download the Windows preview](https://github.com/francismars/momento/releases/tag/v0.6.0) · [Live captions demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Captions.mp4) · [Library demo](https://github.com/francismars/momento/releases/download/v0.6.0/Momento-Library.mp4)
+
+![Momento showing a synthetic conversation alongside a chart](docs/media/library-06.png)
+
+**Preview for Windows x64** · Python 3.13 x64 · GPL-3.0-only · Unsigned installer
+
+Start with a short recording you control. Get consent first. Review names, numbers and speaker labels before sharing. Downloads include source and setup scripts. Model weights download separately.
+
+[Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 ## Start here
 

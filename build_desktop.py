@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parent
 MODULES = """__init__ __main__ app audio benchmark brand catalog checks edits export history
 intelligence live_mind modes moments notes ocr prepare screen session settings speakers store
 inference semantic captions context vault vad insights profiles review voices enrich thumbs timeline transcribe windows workspace""".split()
-FILES = ["LICENSE", "NOTICE.md", "Momento-Meetings.cmd", "Setup-Desktop.cmd", "README.md", "requirements-meetings.txt",
+FILES = ["docs/media/captions-06.png", "docs/media/library-06.png", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
+         "docs/ARCHITECTURE.md", "docs/BENCHMARKS.md", "docs/PRIVACY.md", "docs/DEVELOPMENT.md",
+         "docs/RELEASING.md", "docs/ROADMAP.md", "docs/HISTORY.md", "docs/AI-MODELS.md", "LICENSE", "NOTICE.md", "Momento-Meetings.cmd", "Setup-Desktop.cmd", "README.md", "requirements-meetings.txt",
          "tests_meetings.py", "tests_desktop.py", "tests_ui.py", "brand/momento.ico",
          "brand/momento-icon.png", "brand/momento-lockup.jpg", "brand/tray-recording.png",
          "brand/tray-idle.png"] + [f"meetings/{name}.py" for name in MODULES]

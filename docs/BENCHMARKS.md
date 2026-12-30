@@ -1,0 +1,33 @@
+# Momento Desktop 0.6.0 verification
+
+## Speech
+
+Live caption correction now advances through overlapping windows once, preserves drafts on empty corrections, trims repeated boundary phrases and checks longer revisions for changed numbers, negation and major omissions. These checks can retain a wrong draft. A synthetic speech trial still misheard a name. Word error rate on real recordings remains unmeasured.
+
+Video sources now permit several voices unless One narrator is selected. Quieter voices can pass the speech gate. The tracker still sometimes merges different people or splits a single voice.
+
+### Public audio trials
+
+Run `python speech_eval.py` with the provisioned environment and network access. No user recordings were evaluated. The AMI reader depends on the current layout of the public dataset.
+
+| Source | Sample | Result |
+|---|---|---|
+| [AMI EN2002b](https://huggingface.co/datasets/diarizers-community/ami) with [word-time labels](https://github.com/BUTSpeechFIT/AMI-diarization-setup/blob/main/only_words/rttms/test/EN2002b.rttm) | First 6 minutes, four speakers | 14/37 before quiet speech adjustment, 29/37 after. Majority baseline 19/37. |
+| [Tamil-English podcast 01](https://huggingface.co/datasets/Rangasuthan/tamil-english-podcast-diarization) | First 8 minutes, two speakers | 132/132. Majority baseline 80/132. |
+| [CORAAL interview](https://huggingface.co/datasets/zsayers/CORAAL) ATL_se0_ag1_f_01_1 | 15 qualifying clips of 2–3 seconds | Three clusters of 5, 3 and 7 clips. No verified identities, so accuracy is unknown. |
+
+The Meeting tracker processes consecutive three-second windows. Scoring requires at least 1.5 seconds of speech by the dominant speaker and under 0.35 seconds by others. The best global one-to-one label assignment determines the count. Missing labels count as errors. These scores exclude much overlapping dialogue and do not measure full diarization error rate. The interview used the Interview preset.
+
+## Local AI and retrieval
+
+A synthetic chart took 42.31 seconds to describe with Qwen 3.5 9B and 11.51 seconds with 2B. Follow-ups took 34.72 and 0.97 seconds respectively. Model loading varied between trials. With the new prompt and a warm model, a concurrent run took 0.35 seconds for speech, 0.94 for the description and 0.87 for the follow-up. Cold speech startup took 19.77 seconds. The final answer linked the rising bars to a simulated remark. Missing chart labels still limit interpretation. Background work yields to busy inference and screen text remains a fallback. These single trials cannot establish a timeout rate.
+
+The [local MiniLM export](https://huggingface.co/Xenova/all-MiniLM-L6-v2) ranked “fixing a broken automobile” at 0.72 for “car repair” and “recipe for apple pie” at −0.036. Long transcripts are sampled. The new Conversation view aligns saved screen evidence and notes with speech. Highlights prioritize decisions, commitments and findings while filtering repeated lines, sound checks and conditional actions. These heuristics need broader multilingual evaluation.
+
+## Reliability and packaging
+
+Run `python reliability_eval.py` in the workspace. Two simulated concurrent input streams each produced two hours of samples in accelerated time. The test covered a read failure, bounded recent audio, track and mix lengths, abrupt child exit with an incomplete sample, caption and audio recovery, private audio cleanup and a second restart. Physical unplugging, Bluetooth reconnects, sleep/resume and a real-time multi-hour desktop session remain unverified.
+
+All 68 tests passed in the provisioned workspace after adding the in-memory search check. The extracted package skipped one model-dependent check. Installer payload bytes matched the ZIP. Interactive installer verification remains separate.
+
+[Captions](media/captions-06.png) · [Library](media/library-06.png)

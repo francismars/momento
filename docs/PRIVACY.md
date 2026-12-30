@@ -1,0 +1,16 @@
+# What leaves a recording behind
+
+Ask everyone for permission before recording or saving voice signatures. An app's process tree can include several tabs. Review the selected window and audio meters. Disable the microphone or screen when unnecessary.
+
+| Data | Handling |
+| --- | --- |
+| Audio | Temporary files exist even with replay off. Ordinary deletion after transcription or a later recovery pass can leave recoverable bytes. Replay keeps audio. |
+| Screen | Window text can include unrelated tabs or private messages. Saved images, descriptions and OCR may remain in the capture. |
+| Library | Selected text and image formats use Windows account protection when enabled. Audio, folder names, exports and general settings are outside this protection. Programs acting as the same user may read protected files. |
+| Search | The current index and semantic cache live in memory. Previous versions may leave readable text in `captures/_catalog.sqlite3`. After quitting all instances, remove that obsolete database and its SQLite sidecars. |
+| Voices | Named signatures persist separately until forgotten in Settings. Deleting a profile leaves names in old transcripts and exports. |
+| Sharing | Exported ZIP files contain readable data. Review the contents before sending. Trash and revision history can retain earlier material. |
+
+Setup and missing-model downloads contact package and model hosts. Optional AI requests send text and sometimes pixels to the configured local Ollama service on loopback. Use trusted local models. Offline mode controls speech downloads. For strict network isolation enforce it at the operating system level. External benchmark scripts fetch public samples only when invoked.
+
+Use a protected disk. Back up profiles under the same Windows account. Test recovery before migration. Never attach a real profile, screenshot, voice signature or diagnostic archive to a public issue.
