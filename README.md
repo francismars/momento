@@ -1,0 +1,78 @@
+# Momento Desktop 0.6.0
+
+A Windows desktop recorder with local transcription, searchable screenshots, reminders and AI-assisted notes.
+
+## Start here
+
+**Existing workspace** — run Momento-Meetings.cmd. Quit the old tray process first. Keep using this launcher to see the same library. There is no need to run an installer to use the edited project.
+
+**New installation** — use Windows x64 with Python 3.13 x64 and the py launcher. Run Momento-Setup.exe for a per-user installation, or extract Momento-Desktop.zip into a writable folder and run Setup-Desktop.cmd there. Setup downloads packages, FFmpeg if needed, and the Whisper, WeSpeaker and MiniLM models. It can take several minutes. Windows speech synthesis creates a local benchmark sample if none exists. Use the same setup command to repair missing dependencies. The installer is unsigned and needs internet for setup. It adds Momento Desktop to Start after successful setup.
+
+Local AI is optional. Run Ollama with qwen3.5:9b installed for enhanced notes, live analysis and Ask. For faster vision and live analysis, also install qwen3.5:2b with `ollama pull qwen3.5:2b`. Momento automatically prefers it for these tasks when available. Passive analysis can skip a frame while speech decoding is busy. The app contacts its local endpoint at 127.0.0.1 port 11434. Simple notes still work without it. Enable Offline only in Settings after provisioning to block speech model downloads. A separate faster-whisper CPU fallback needs its own locally cached weights when offline.
+
+## Finding a conversation
+
+In Library choose **By meaning** to find paraphrases. Try “car repair” for a note about fixing an automobile. The local [MiniLM model](https://huggingface.co/Xenova/all-MiniLM-L6-v2) adds about 24 MB. Run `python -m meetings.semantic` from the project environment to repair it. The first search can take longer. Long recordings are sampled, and results are strongest in English.
+
+**Conversation** groups speech, notes, highlights and screenshots by time. **Summary & notes** opens the written review. Ask uses timestamped sources, including your notes and saved screen descriptions or recognized text. Nearby events may be unrelated. Confirm important statements against the source.
+
+## Live screen context
+
+Enable Screen and check Live screen context for each capture. Momento samples the selected window, reads visible text and asks local Ollama to describe changed scenes at most once every 25 seconds. Screen pairs the observation with nearby captions. Save screen note keeps that text in Marked moments. Ask live includes up to eight recent screen observations. Ask screen reads a fresh frame and recent captions. Leave the question blank for an explanation.
+
+Screen observations stay in memory until Pause or Stop, except when explicitly saved. The separate automatic screenshot setting can still store images. Text and visual descriptions can be wrong or include private details. Timing alone does not establish who is speaking.
+
+## Ask live and review a recording
+
+- With captions on, open **Ask live** during recording. Type a question or choose Catch me up, Explain that or Next steps. The first two use the latest 90 seconds of captions. Longer conversations use selected excerpts for other questions. Check the source text before saving an answer to Marked moments. If local AI is unavailable, Momento can show matching caption excerpts.
+- Open a capture in **Library**. Filter the timeline to see chapters, highlights, screenshots or marked moments. Click a frame to enlarge it. Select a timestamped card to jump to the transcript and play from that point if replay exists. Highlight selection combines cited AI output and transcript cues. It keeps up to ten spaced highlights. After transcript edits, regenerate notes to refresh chapters and highlights.
+- **Related recordings** lists up to three other captures with related wording or meaning from titles, tags, speech, moments and image descriptions. The local index is rebuilt from the Library as needed. Select a link to open its recording or **Ask across these** to compare up to 45 selected excerpts across the group. Similar wording can cause false matches.
+- **Settings → Notes** controls your default AI style and focus. Override the style for one recording in Capture options or choose a style when regenerating notes. Options include meeting minutes, study notes, research brief and video recap. AI notes require local Ollama. With automatic selection, the recording mode guides the format.
+- **Settings → Screenshots** lets you disable smart filtering. It skips recently repeated scenes and small movements before automatic images are saved. It can miss subtle changes. Manual screenshots always bypass the filter.
+
+## Remember a speaker with permission
+
+During a recording with automatic speaker labels, app audio and live captions enabled, wait for three consistent samples. In Transcript select **Remember voice** and confirm the numbered speaker and their permission. This feature is unavailable in One narrator mode. For each later capture, enable **Match saved voices** under Capture options only with permission. The question mark marks a tentative name. Review it before sharing.
+
+Voice profiles contain a name and a numeric voice signature. They are stored separately in voice-profiles.dat under the data folder using Windows account protection. They persist after recordings are deleted and stay out of portable exports. **Settings → Manage saved voices** lets you forget a profile. Suggested names already in captions, notes, exports and previous revisions remain. Capture text and screenshots follow the library protection setting.
+
+## Which capture should I use?
+
+| Preset | Use it for |
+| --- | --- |
+| Meeting | Team calls with decisions and follow-ups |
+| Interview | Conversations with questions and answers |
+| Lecture | Classes, videos and webinars. For YouTube, select App audio and turn off Microphone. |
+| Voice note | Dictation with a microphone and no window |
+| Screen review | A walkthrough where visual changes matter. Screenshots are checked more often. |
+
+Presets remember your source switches. Check them before each recording. Screen enables window preview and manual screenshots. Screenshots enables automatic frames. Videos can include several speakers. For a single presenter, select Capture options → One narrator. The setting applies to app audio only. Overlap, background sound and short remarks can still confuse automatic labels.
+
+Leave the title blank and enable Write AI notes after Stop for a local AI title. A manual title takes precedence. Recap follows the current chapter. Choose Everything so far to catch up or an earlier timestamp to review. Save recap adds a marked moment. Local excerpts appear while AI is unavailable. The final chapter list uses the saved transcript. Library → More → Regenerate notes and chapters updates an older capture while keeping its title.
+
+Open a saved screenshot to describe one image with local Ollama. Library → More → Describe screenshots processes remaining images. Settings can automatically describe up to six frames per new capture after Stop. This is off by default and adds processing time. Descriptions can be inaccurate. Search includes both descriptions and recognized screen text.
+
+Setup downloads the unmodified [Alkd ONNX export](https://huggingface.co/Alkd/speaker-embedding-onnx) of [pyannote WeSpeaker ResNet34](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The model is used locally. If unavailable, basic voice estimates are used. Run `python -m meetings.voices` in the project environment to repair the download.
+
+## Before your first meeting
+
+1. Open Settings. Choose your audio retention, shortcut keys, captions, screenshot text recognition and local AI preferences. Save settings. Device tests are optional and can access the microphone and the selected app. Use a test window you control. The speech benchmark uses a local speech file.
+2. Try a short Voice note. Enable replay to check the sound. In Library select a timestamp to play from that point. With replay off, timestamp links navigate to the text.
+3. Choose a capture mode, sources and window. The selected app's process tree may include multiple tabs or windows. If app audio fails, choose another target or turn app audio off. Protected windows may produce blank frames. Obtain permission from everyone before recording.
+4. During recording use Transcript, Screen, Recap and My notes. Ctrl+Shift+S saves a frame, R saves a recap, P pauses, X stops, all with Ctrl+Shift. Shortcuts are active during capture. Close hides active work in the tray. Use the tray menu to quit after work finishes.
+5. Review the saved transcript. Speaker labels are estimates. AI claims include source links. Verify names, numbers, dates and decisions. Ask results uses up to 45 selected excerpts across the first 12 matches. Check the original transcript if an answer is incomplete. Reminders notify only while the app runs.
+
+## Storage, recovery and sharing
+
+- Portable data defaults to this folder. Set MOMENTO_DATA before running to use a separate writable profile. Installed versions share %LOCALAPPDATA%\Momento\data. Each profile has its own captures directory, preferences and reminders. The app does not automatically move an older library. Existing legacy web journal files are separate and do not ship with Desktop.
+- Audio is temporarily written to disk during capture for all policies. The default removes it after transcription, even if speech recognition fails. Interrupted private recordings are cleaned on restart. Choose replay to keep audio, or opt into 24-hour recovery when replay is off. That interval starts at recording start. Cleanup occurs on the next available timer check or launch, so audio can stay longer while closed, busy, or locked by another process. Imports keep the external source unchanged and follow the replay setting. Recovery does not guarantee every sample survives a crash.
+- Saved transcripts, notes, screenshots, and reminders are protected with your Windows account when **Protect saved transcripts** is on. The SQLite search index is rebuilt locally from that library. ZIP exports are decrypted for sharing and remain unencrypted. Audio deletion is ordinary filesystem deletion. Trash is recoverable. Reminders and exported files remain independent. Store the profile on a protected drive.
+- More in Library includes edit, regenerate, revision history and Trash. Retranscription produces a preview. Replacing it may change speaker names or notes. Older revisions stay in the local capture folder. ZIP export includes the current transcript, notes, metadata, saved images and opted-in replay audio. Temporary recovery audio, prior revisions, thumbnails and reminders are excluded. Export notes or a transcript separately for a smaller copy. Restore only trusted Momento exports.
+- Before moving or updating, quit from the tray, back up the entire profile and verify the copy. A setup installation uses a new version folder. Launch an earlier version from %LOCALAPPDATA%\Momento\versions to roll back application files. Keep a separate profile backup from before an upgrade. To migrate portable data, copy captures and the momento-*.json files to a new empty profile while both applications are closed. Verify your counts and a sample recording before retiring the original. Never merge by overwriting another library.
+- Startup errors are recorded in desktop-errors.log without transcript contents. A corrupt index can be rebuilt by closing the app and renaming captures/_catalog.sqlite3 to a backup name. Reopen Library to rebuild it.
+
+## Development
+
+Run .venv\Scripts\python.exe -m unittest tests_meetings tests_desktop tests_ui from the desktop source directory. Use a disposable MOMENTO_DATA when running diagnostics. The GUI test mocks audio, microphone, window capture, transcription and hotkeys. Real calls, protected windows, live device changes, suspend/resume and installation on another PC need separate checks.
+
+In the development workspace run .venv\Scripts\python.exe build_desktop.py to create the allowlisted distribution under dist. This requires the Windows .NET Framework 4.x C# compiler. The build tests the extracted sources and validates the embedded archive. It does not install the application.
