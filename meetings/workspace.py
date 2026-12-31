@@ -58,11 +58,11 @@ class Workspace:
         self._notified = set()
         return page
 
-    def _schedule_expiry(self, folder=None):
+    def _schedule_expiry(self, folder=None, *, trash_only=False):
         if not hasattr(self, "_expiry"):
             self._expiry = {}
         root = store.meetings_dir() / "_trash"
-        candidates = [folder] if folder else store.list_meetings() + list(root.glob("*"))
+        candidates = [folder] if folder else ([] if trash_only else store.list_meetings()) + list(root.glob("*"))
         for path in candidates:
             try:
                 if path.is_symlink() or path.is_junction():
@@ -177,7 +177,7 @@ class Workspace:
             self.set_status("Note saved at the current timestamp.")
 
     def _quit_when_idle(self):
-        if self.session or self._busy:
+        if self.session or self._busy or self._exporting:
             self.show_normal()
             QMessageBox.information(self, "Momento", "Finish the current job before quitting.")
         else:
@@ -294,14 +294,9 @@ class Workspace:
         self.frame_index=index
         shot=shots[index]
         self.rail_image.clear()
-        for label in self._thumb_labels.get(str(shot["path"]),[]):
-            pix=label.pixmap()
-            if pix and not pix.isNull():
-                self.rail_image.setPixmap(pix.scaled(self.rail_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
-                break
-        else:
-            if getattr(self,"_chapter_widgets",None):
-                self._load_library_thumbs(self._thumb_token,[shot])
+        item=self.strip_icons.get(str(shot["path"]))
+        if item and not item.icon().isNull():
+            self.rail_image.setPixmap(item.icon().pixmap(self.rail_image.size()))
         t=int(shot["time"])
         self.frame_link.setText(f"Open frame  ·  {t//60:02}:{t%60:02}")
         self.frame_text.setText(shot.get("description") or shot.get("speech") or "")
@@ -311,13 +306,22 @@ class Workspace:
         self._sync_review(pos/1000)
         if not self.seek_bar.isSliderDown():
             self.seek_bar.setValue(pos)
+        if (self._library_folder and self.follow_playback.isChecked() and
+                self.library_stack.currentIndex()==1 and self.review_mode.currentIndex()==0 and
+                self._chapter_starts and not self._filter_text):
+            from bisect import bisect_right
+            key=max(0,bisect_right(self._chapter_starts,pos/1000)-1)
+            if key not in self._page_keys:
+                self._reveal_chapter(key)
         for card, chapter in getattr(self, "_chapter_widgets", []):
             active = chapter["start"] <= pos / 1000 < chapter["end"]
             if bool(card.property("playing")) != active:
                 if active and self.follow_playback.isChecked() and card.isVisible():
                     self.library_preview.ensureWidgetVisible(card)
                 card.setProperty("playing", active)
-                card.setStyleSheet("QFrame#speechCard { border: 2px solid #19705b; }" if active else "")
+                card.style().unpolish(card)
+                card.style().polish(card)
+                card.update()
 
     def _play_state(self, state):
         from PySide6.QtMultimedia import QMediaPlayer
@@ -330,11 +334,9 @@ class Workspace:
         if hasattr(self,"review_mode"):
             self.review_mode.setCurrentIndex(0)
         self._sync_review(seconds)
-        chapters = getattr(self,"_chapter_widgets",[])
-        if chapters:
-            card, _ = min(chapters,key=lambda pair: (max(pair[1]["start"]-seconds,seconds-pair[1]["end"],0),
-                                                      abs(pair[1]["start"]-seconds)))
-            self.library_preview.ensureWidgetVisible(card)
+        if self._chapter_starts:
+            from bisect import bisect_right
+            self._reveal_chapter(max(0,bisect_right(self._chapter_starts,seconds)-1))
         if kept_audio_path(folder):
             if not self._audio_player or self._audio_player.source() != QUrl.fromLocalFile(str(kept_audio_path(folder))):
                 self._play_library_audio()
@@ -518,8 +520,21 @@ class Workspace:
                     "The ZIP is unencrypted. Temporary recovery audio and previous revisions are excluded.",
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 return
-            try:
-                export_selected(folder, dest)
-                self.set_status(f"Exported {dest.name}")
-            except Exception as exc:
-                QMessageBox.warning(self, "Export", str(exc))
+            self._exporting=folder
+            self.statusBar().showMessage(f"Exporting {dest.name}… You can continue browsing.")
+            def write_copy():
+                try:
+                    export_selected(folder,dest)
+                    error=""
+                except Exception as exc:
+                    error=str(exc) or type(exc).__name__
+                self.bridge.export_done.emit(dest.name,error)
+            threading.Thread(target=write_copy,name="export",daemon=True).start()
+
+    def _export_done(self,name,error):
+        self._exporting=None
+        if error:
+            self.statusBar().clearMessage()
+            QMessageBox.warning(self,"Export",error)
+        else:
+            self.statusBar().showMessage(f"Exported {name}",5000)

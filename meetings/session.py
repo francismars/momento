@@ -100,7 +100,7 @@ class MeetingSession:
         title = self.window.title if self.window else ""
         mode = self.options.get("mode") or "Meeting"
         self.profile = profile_for(mode, title)
-        self.speakers = SpeakerTracker.for_capture(mode, title)
+        self.speakers = SpeakerTracker()  # Load voice weights only when capture starts.
 
     def start(self) -> None:
         title = (self.options.get("title") or (self.window.title if self.window else "Voice note")).strip()

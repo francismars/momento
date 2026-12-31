@@ -57,3 +57,21 @@ For the same 25-row fixture, a repeat Ask with persistence enabled made 6 vector
 ## 1.0.0-rc.2 compared with 1.0.0-rc.1
 
 RC1 passed clean portable setup on Windows Server 2022 and 2025, but a separate muted playback test raised AttributeError on state changes. RC2 played a synthetic 31-second WAV, sought to 18 seconds, selected the second chapter and frame, and paused with the correct button label and no callback exception.
+
+## 1.0.0-rc.3 compared with 1.0.0-rc.2
+
+One paired run on the development PC using ui_latency.py, with a hidden 1200 × 820 Qt window, mocked devices and a synthetic two-hour transcript containing 2,400 lines and 600 cards. The same script loaded the exported RC2 source first and then RC3. Times include Qt event processing. The reader-ready measurement includes an extra event pass. These are sample timings, not guaranteed maximums.
+
+| Measure | RC2 | RC3 |
+|---|---:|---:|
+| Open through first event pass | 6,400 ms | 10 ms |
+| Reader ready | 7,657 ms | 293 ms |
+| Transcript cards constructed | 600 | 12 |
+| Initial bulk caption render | 247 ms | 202 ms |
+| Next two visible caption updates | 209 / 232 ms | 16 / 16 ms |
+| Playback at 0, 3,600 and 7,100 seconds | 464 / 772 / 347 ms | 80 / 48 / 48 ms |
+| Find one sentence | 27 ms | 14 ms |
+
+A separate ZIP check used 8 MiB of random bytes with an M4A extension as an incompressible payload. Elapsed time went from 249 to 23 ms and peak Python allocations measured by tracemalloc from 29.6 to 0.3 MiB. The extracted payload matched. This does not measure total process memory or audio decoding.
+
+A separate synthetic startup check with 120 protected records reduced recovery plus window construction from 1,234 to 600 ms by reusing metadata. This excludes imports, hardware and model preparation. The Library becomes available only after recovery. Physical device startup, model generation, highly illustrated recordings, full transcript editing and some explicit refreshes after edits may still take longer. 95 tests passed locally.

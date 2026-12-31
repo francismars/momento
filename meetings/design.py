@@ -17,6 +17,8 @@ def theme(dark=False):
     QMainWindow,QDialog,QMenu,QMessageBox,#shell,QScrollArea,QAbstractScrollArea>QWidget>QWidget,
     QComboBox QAbstractItemView,QTabWidget::pane { background: BG; }
     QLabel,QFrame#speechCard,QCheckBox,QTabBar,QScrollArea>QWidget {background: transparent;}
+    QFrame#speechCard {border-left:3px solid transparent;}
+    QFrame#speechCard[playing="true"] {border-left:3px solid BRAND;background:TINT;}
     #top { background: BG; border-bottom: 1px solid EDGE; }
     #wordmark { font: bold 20px "Segoe UI"; letter-spacing: -0.5px; }
     #pageTitle { font: bold 26px "Segoe UI"; letter-spacing: -0.6px; }
@@ -141,7 +143,7 @@ class Shell:
         row.addWidget(self.side_status,1)
         row.addWidget(self.nav_capture)
         for key,fn in [("Ctrl+N",lambda:self._show_page(0)),("Ctrl+K",self._ask_context),
-                       ("Ctrl+L",self._browse),("Ctrl+F",self._find),("Alt+Left",self._browse)]:
+                       ("Ctrl+L",self._browse),("Ctrl+F",self._find),("Alt+Left",self._browse),("Esc",self._cancel_reader)]:
             shortcut=QShortcut(QKeySequence(key),self)
             shortcut.activated.connect(fn)
         return top
@@ -158,6 +160,7 @@ class Shell:
         field.selectAll()
 
     def _browse(self):
+        self._cancel_reader()
         self.library_stack.setCurrentIndex(0)
         if self._audio_player:
             self._audio_player.stop()

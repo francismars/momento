@@ -123,6 +123,11 @@ class DesktopUI(unittest.TestCase):
                 break
             time.sleep(.01)
         w._show_library_item(w.library_list.item(0))
+        for _ in range(200):
+            self.app.processEvents()
+            if w._library_folder==f:
+                break
+            time.sleep(.01)
         self.app.processEvents()
         self.assertEqual(w.library_stack.currentIndex(),1)
         self.assertTrue(w._chapter_widgets[0][0].isVisible())
@@ -193,6 +198,147 @@ class DesktopUI(unittest.TestCase):
                            (states.StoppedState,"Play audio")]:
             self.w._play_state(state)
             self.assertEqual(self.w.play_btn.text(),text)
+
+    def test_paged_reader_full_search_and_seek(self):
+        w=self.w
+        f=store.new_meeting_dir("Test")
+        store.write_json(f/"meeting.json",dict(title="Test",duration_seconds=3000,highlights=[]))
+        store.write_json(f/"transcript.json",[dict(start=i*30,end=i*30+6,speaker="Lee",text=f"Item {i}.") for i in range(100)])
+        w._search_id+=1
+        w._render_library_view(f)
+        self.assertGreater(len(w._chapter_starts),w._page_size)
+        self.assertEqual(len(w._chapter_widgets),w._page_size)
+        w.next_part.click()
+        self.assertEqual(w._page_number,1)
+        card=w._chapter_widgets[0][0]
+        self.assertEqual(card.turns[0][2].text(),"Item 12.")
+        with patch.object(w,"_jump") as seek:
+            card.turns[0][1].click()
+            seek.assert_called_once_with(360)
+        w.library_find.setText("Item 95.")
+        self.assertEqual(len(w._matches),1)
+        self.assertEqual(w._chapter_widgets[0][1]["start"],2850)
+        w.library_find.setText("Missing")
+        self.assertFalse(w._chapter_widgets)
+        w._reveal_chapter(42)
+        self.assertIn(42,w._page_keys)
+        self.assertFalse(w.library_find.text())
+        w._position(100)
+        self.assertEqual(w._page_number,0)
+        w.follow_playback.setChecked(False)
+        w._position(2850000)
+        self.assertEqual(w._page_number,0)
+
+    def test_loading_cancel_discards_stale_reader(self):
+        import threading
+        w=self.w
+        w._search_id+=1
+        item=m.QListWidgetItem("Slow")
+        item.setData(m.Qt.UserRole,str(store.new_meeting_dir("Slow")))
+        w.library_list.addItem(item)
+        release=threading.Event()
+        stopped=threading.Event()
+        def slow(*args,**kwargs):
+            release.wait(2)
+            stopped.set()
+            raise ValueError("Stale result")
+        with patch.object(m,"build_timeline",side_effect=slow):
+            w._show_library_item(item)
+            self.assertFalse(stopped.is_set())
+            w._cancel_reader()
+            release.set()
+            self.assertTrue(stopped.wait(1))
+            self.app.processEvents()
+            self.assertIsNone(w._opening)
+            self.assertEqual(w.library_stack.currentIndex(),0)
+
+    def test_incremental_revisions_match_full_render(self):
+        w=self.w
+        lines=[f"[00:{i*5:02}] Lee: Test {i}." for i in range(10)]
+        for current in (lines[:6],lines[:8],lines,lines[:5],lines[:4]+["[00:20] Sam: Corrected."],[]):
+            data=dict(lines=current,draft_from=30)
+            w.replace_transcript(data)
+            result=w.transcript.toPlainText()
+            w._caption_blocks=[]
+            w.replace_transcript(data)
+            self.assertEqual(result,w.transcript.toPlainText())
+
+    def test_saving_does_not_replace_open_reader(self):
+        from unittest.mock import Mock
+        w=self.w
+        w._search_id+=1
+        f=store.new_meeting_dir("Existing")
+        store.write_json(f/"meeting.json",dict(title="Review"))
+        w._render_library_view(f)
+        new=store.new_meeting_dir("New")
+        store.write_json(new/"meeting.json",dict(title="New"))
+        w.session=Mock(running=False)
+        w._busy=True
+        w._on_finished(str(new))
+        self.assertEqual(w._library_folder,f)
+        self.assertEqual(w.library_stack.currentIndex(),1)
+        self.assertFalse(w.save_timer.isActive())
+
+    def test_sources_before_generation_and_cancel(self):
+        from meetings.explore import Explore
+        from meetings import memory,intelligence
+        import threading
+        dialog=Explore(self.w)
+        row=dict(folder=Path("test"),start=1,date="Today",title="Review",text="Launch on Friday.")
+        done=threading.Event()
+        gate=threading.Event()
+        def slow(*args,**kwargs):
+            gate.wait(3)
+            done.set()
+            return []
+        with patch.object(memory,"retrieve",return_value=[row]),patch.object(intelligence,"claims",side_effect=slow):
+            dialog.question.setText("When?")
+            dialog.run()
+            for _ in range(100):
+                self.app.processEvents()
+                if dialog.rows:
+                    break
+                time.sleep(.01)
+            self.assertEqual(dialog.rows,[row])
+            self.assertFalse(done.is_set())
+            self.assertTrue(dialog.open_btn.isEnabled())
+            dialog.cancel()
+            gate.set()
+            self.assertTrue(done.wait(1))
+            self.app.processEvents()
+            self.assertIn("Stopped waiting",dialog.body.toPlainText())
+            self.assertEqual(dialog.list.count(),1)
+        dialog.deleteLater()
+
+    def test_background_export_and_audio(self):
+        import threading,zipfile
+        from meetings import export
+        w=self.w
+        folder=store.new_meeting_dir("Test")
+        store.write_json(folder/"meeting.json",dict(audio_kept=True))
+        (folder/"audio.m4a").write_bytes(b"fixture"*128)
+        output=folder.parent/"test.zip"
+        release=threading.Event()
+        real=export.export_selected
+        def delayed(*args):
+            release.wait(2)
+            return real(*args)
+        with patch.object(m.QFileDialog,"getSaveFileName",return_value=(str(output),"")), \
+                patch.object(m.QMessageBox,"question",return_value=m.QMessageBox.Yes), \
+                patch.object(export,"export_selected",side_effect=delayed):
+            w._save_export(folder)
+            self.assertEqual(w._exporting,folder)
+            self.assertFalse(output.exists())
+            release.set()
+            for _ in range(150):
+                self.app.processEvents()
+                if not w._exporting:
+                    break
+                time.sleep(.01)
+            self.assertIsNone(w._exporting)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.getinfo("audio.m4a").compress_type,zipfile.ZIP_STORED)
+            self.assertEqual(archive.read("audio.m4a"),b"fixture"*128)
 
     def test_compact(self):
         self.w.resize(780, 560)
@@ -310,6 +456,7 @@ class DesktopUI(unittest.TestCase):
          assert predicate(),errors
         with patch.object(audio,'CaptureStream',Stream),patch.object(audio.cspa,'microphone'),patch.object(session,'warmup'),patch.object(session,'transcribe_segments',return_value=[dict(start=0,end=.2,text='Sam will send the draft on Thursday.',speaker='Sam')]),patch.object(m.QMessageBox,'question',return_value=m.QMessageBox.Yes),patch.object(m.QMessageBox,'warning',side_effect=lambda *args:errors.append(args[-1])),patch.object(m.QMessageBox,'critical',side_effect=lambda *args:errors.append(args[-1])):
          w.start_btn.click()
+         wait(lambda:not w._starting)
          assert w.session, errors
          self.assertEqual(w.session.meta["tags"],["Orchard"])
          wait(lambda: w.session.elapsed()>.25)

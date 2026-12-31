@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
@@ -21,8 +22,9 @@ def ensure_thumb(path: Path, width: int = THUMB_WIDTH) -> Path:
     with open_image(path) as image:
         preview = image.convert("RGB")
         preview.thumbnail((width, max(1, int(width * 9 / 16))))
-        preview.save(dest, "JPEG", quality=76, optimize=True)
-    write_bytes(dest, dest.read_bytes())
+        data=BytesIO()
+        preview.save(data, "JPEG", quality=76, optimize=True)
+    write_bytes(dest, data.getvalue())
     return dest
 
 

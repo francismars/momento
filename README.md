@@ -1,4 +1,4 @@
-# Momento Desktop 1.0.0-rc.2
+# Momento Desktop 1.0.0-rc.3
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -14,7 +14,7 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 1.0.0-rc.2 build
+## Try the 1.0.0-rc.3 build
 
 The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
 
@@ -27,6 +27,8 @@ The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctr
 7. Open a recording in **Library**, then select **Learn → Tutorial** to see instruction excerpts with links to nearby frames or **Study cards** to reveal missing words. Screen review and Lecture open these views automatically when examples exist. Up to 24 examples are extracted from the transcript. Instructions work best in English.
 8. Select **Ask** in the Library list to search across saved recordings. In a recording, Ask starts with that recording selected. It ranks the entire eligible Library by wording and optional local embeddings, shows up to 30 matches and uses up to 15 excerpts for local AI. Check the quotes. Open a source to jump to its timestamp. **Ask results** remains limited to filtered results.
 9. Use **Today’s digest** in Library or choose any date in Ask. In **Follow-ups**, choose **Project timeline** and a tag to see decisions, actions, findings and notes across dates. Use Organize to change tags. Digests are assembled locally on demand. In Ask, choose **Compare last two** and select a project to see both sets of source-linked highlights. Enable encrypted search vectors in Settings for faster repeated questions.
+
+Long transcripts open in parts. Search covers the entire recording. Press Escape to cancel opening a recording. In Ask, read the matching passages immediately or select **Stop waiting** to keep them without waiting for local generation.
 
 During playback, use **Follow speech** to control scrolling and the chapter selector to jump. With two or more screenshots, open a later frame and select **Compare with previous frame**. In the live Assistant, select a suggested action or decision to save it as a timestamped note.
 

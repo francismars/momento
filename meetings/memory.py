@@ -82,6 +82,8 @@ def retrieve(question,project="",cancelled=lambda:False,folders=None):
     phrases = question.casefold().strip()
     hits = []
     for folder,meta,date in recordings(project=project):
+        if cancelled():
+            return []
         if folders is not None and folder not in folders:
             continue
         try:
@@ -124,11 +126,15 @@ def retrieve(question,project="",cancelled=lambda:False,folders=None):
     return [r for _,r in sorted(shortlist,key=rank,reverse=True)[:30]]
 
 
-def answer(question,project="",cancelled=lambda:False,folders=None):
+def answer(question,project="",cancelled=lambda:False,folders=None,on_sources=None):
     from .intelligence import claims
     rows = retrieve(question,project,cancelled,folders)
     if not rows:
         return "No matching sources found.",[]
+    if on_sources and not cancelled():
+        on_sources(rows)
+    if cancelled():
+        return "",[]
     sample = [dict(r,speaker=f'{r["date"]} • {r["title"]} • {r.get("speaker","")}',text=r["text"][:360])
               for r in rows[:15]]
     try:

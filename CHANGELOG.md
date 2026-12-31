@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.3 · preview
+
+- Open recordings, scan windows, recover interrupted captures, connect devices and export on worker threads.
+- Keep 12 transcript cards visible at a time. Search and seek across the full recording. Reuse existing cards for compatible speaker layouts.
+- Update only the changed caption suffix. Delay related-recording analysis until Summary and decode thumbnails in the background.
+- Show saving time without pulling you away from other recordings. Ask shows sources before local generation completes and lets you stop waiting.
+
 ## 1.0.0-rc.2 · preview
 
 Correct the play, pause and stop state callback for the pinned PySide6 version. Add regression coverage for all three transitions.

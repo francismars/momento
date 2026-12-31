@@ -8,6 +8,7 @@ from . import memory
 
 class Explore(QDialog):
     ready = Signal(int,object)
+    sources = Signal(int,object)
 
     def __init__(self,parent,scope="all",current=None,filtered=None):
         super().__init__(parent)
@@ -53,6 +54,11 @@ class Explore(QDialog):
         self.go = QPushButton("Ask")
         self.go.clicked.connect(self.run)
         row.addWidget(self.go)
+        self.stop_waiting=QPushButton("Stop waiting")
+        self.stop_waiting.setToolTip("Keep any sources found. A running model request may finish in the background.")
+        self.stop_waiting.setAutoDefault(False)
+        self.stop_waiting.clicked.connect(self.cancel)
+        row.addWidget(self.stop_waiting)
         layout.addLayout(row)
         self.body = QTextEdit()
         self.body.setReadOnly(True)
@@ -73,6 +79,7 @@ class Explore(QDialog):
         for control in (self.go,copy,self.open_btn):
             control.setAutoDefault(False)
         self.ready.connect(self.display)
+        self.sources.connect(self.preview)
         self.scope.currentIndexChanged.connect(self.change)
         self.mode.currentIndexChanged.connect(self.change)
         self.project.currentIndexChanged.connect(self.change)
@@ -90,7 +97,18 @@ class Explore(QDialog):
     def invalidate(self,*_):
         self.ticket+=1
 
+    def cancel(self):
+        self.invalidate()
+        self.stop_waiting.hide()
+        self.go.setEnabled(True)
+        self.body.setPlainText("Stopped waiting. You can still open the sources below." if self.rows else "Search stopped.")
+
+    def preview(self,ticket,rows):
+        if ticket==self.ticket:
+            self.display(ticket,("Sources ready. Open a passage below while local AI drafts an answer…",rows),partial=True)
+
     def change(self,*_):
+        self.stop_waiting.hide()
         self.ticket+=1
         self.body.clear()
         self.list.clear()
@@ -121,6 +139,7 @@ class Explore(QDialog):
         self.ticket+=1
         ticket = self.ticket
         self.go.setEnabled(False)
+        self.stop_waiting.show()
         self.body.setPlainText("Checking saved sources on this device…")
         self.list.clear()
         self.rows = []
@@ -130,7 +149,8 @@ class Explore(QDialog):
                 if index==3:
                     data=memory.compare_recent(project)
                 else:
-                    data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders)
+                    data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders,
+                        on_sources=lambda rows:self.sources.emit(ticket,rows))
             except Exception:
                 data = ("Unable to read the selected recordings.",[])
             try:
@@ -139,16 +159,22 @@ class Explore(QDialog):
                 pass
         threading.Thread(target=work,daemon=True).start()
 
-    def display(self,ticket,data):
+    def display(self,ticket,data,partial=False):
         if ticket==-1:
             for tag in data:
                 self.project.addItem(tag,tag)
             return
         if ticket!=self.ticket:
             return
-        self.go.setEnabled(True)
-        summary,self.rows = data
+        if not partial:
+            self.stop_waiting.hide()
+            self.go.setEnabled(True)
+        summary,rows=data
         self.body.setPlainText(summary)
+        if self.rows and (rows is self.rows or not rows):
+            return
+        self.list.clear()
+        self.rows=rows
         self.body.setMaximumHeight(175 if self.mode.currentIndex() else 300)
         for i,r in enumerate(self.rows,1):
             item = QListWidgetItem(f'[{i}]  {r["date"]}   ·   {r["title"]}   ·   {memory.clock(r["start"])}   ·   {r.get("speaker","")}\n{r["text"][:300]}')

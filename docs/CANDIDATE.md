@@ -9,6 +9,13 @@ Use a disposable test recording. Keep your existing portable directory intact. I
 5. Give two recordings the same project tag. In Ask choose Compare last two and check timestamps. Test a scoped question against a different recording containing similar words.
 6. Restart and check settings, then try offline mode. Report the build, Windows version, audio device type and reproducible steps. Keep private captures out of reports.
 
+## Responsiveness checks for RC3
+
+- Open a long recording. Press Escape while it loads, then open a different one. Results from the first request must never replace your choice.
+- Use Previous and Next for long transcripts. Search near the end, press Enter to jump, then clear the filter. With Follow speech enabled, playback changes parts. Paging manually during playback turns following off.
+- In Ask, open an excerpt while generation runs. Stop waiting keeps returned sources and discards late answers. A model call already running may still finish internally.
+- Save a recording and browse another. Check that the open view stays in place. During export, check that unrelated recordings remain accessible.
+
 ## Verification history
 
 [Clean setup for RC1](https://github.com/francismars/momento/actions/runs/52831380059) passed on both Windows runners. RC2 fixes a playback callback discovered by testing a real Qt player with a synthetic WAV. [Compare the two candidates](https://github.com/francismars/momento/compare/v1.0.0-rc.1...v1.0.0-rc.2). See [measurement notes](BENCHMARKS.md) for each milestone since the redesign.

@@ -341,7 +341,7 @@ class Review:
                 self.bridge.related.emit(token,matches)
             except (OSError,RuntimeError,ValueError):
                 return
-        threading.Thread(target=find,daemon=True).start()
+        self._load_related=lambda:threading.Thread(target=find,daemon=True).start()
 
     def _related_ready(self,token,matches):
         if token != self._thumb_token or not matches:

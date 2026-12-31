@@ -38,7 +38,12 @@ def export_capture(folder, dest=None):
             if src.is_file() and src.resolve().is_relative_to(target):
                 from meetings.vault import read_bytes
 
-                archive.writestr(name, read_bytes(src))
+                if name in MEDIA:
+                    # Replay audio is an ordinary file. Stream it instead of buffering a whole call.
+                    method=zipfile.ZIP_DEFLATED if name.endswith(".wav") else zipfile.ZIP_STORED
+                    archive.write(src,name,compress_type=method)
+                else:
+                    archive.writestr(name,read_bytes(src))
     return dest
 
 

@@ -53,7 +53,7 @@ from meetings.session import MeetingSession, retranscribe_capture
 from meetings.settings import DEVICE_LABELS, device_label, load_settings, save_settings
 from meetings.notes import render_notes_html
 from meetings.store import delete_meeting, open_folder, rename_meeting, search_meetings
-from meetings.thumbs import ensure_thumb, thumb_path
+from meetings.thumbs import ensure_thumb
 from meetings.timeline import build_timeline, shot_reason
 from meetings.screen import preview_window
 from meetings.windows import WindowInfo, list_windows, restore_window
@@ -151,6 +151,10 @@ class FlowLayout(QLayout):
 
 
 class Bridge(QObject):
+    reader_ready = Signal(int,object,object,str)
+    export_done = Signal(str,str)
+    windows_ready = Signal(object,str)
+    capture_started = Signal(object,str)
     release_checked = Signal(str,bool)
     status = Signal(str)
     transcript = Signal(str)
@@ -169,7 +173,7 @@ class Bridge(QObject):
     preview = Signal(int, object, str)
     check = Signal(str, str)
     check_done = Signal()
-    thumb = Signal(int, str, str)
+    thumb = Signal(int, str, object)
     live_result = Signal(str, str)
     live_mind = Signal(object)
     hotkey_remember = Signal()
@@ -217,7 +221,7 @@ class RecordHud(QWidget):
 
 
 class MainWindow(Shell, Review, Workspace, QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, expiry=None) -> None:
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {APP_LINE}")
         self.setWindowIcon(app_icon())
@@ -242,6 +246,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._check_busy = False
         self.check_results: dict[str, QLabel] = {}
         self.check_buttons: list[QPushButton] = []
+        self._reader_ticket=0
+        self._opening=None
+        self._exporting=None
+        self._windows_pending=False
+        self._starting=False
         self._thumb_token = 0
         self._thumb_labels: dict[str, list[QLabel]] = {}
         self._library_folder: Path | None = None
@@ -263,6 +272,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.pages.addWidget(self._settings_page())
         self.pages.addWidget(QWidget())  # Reserved page index for legacy links.
         self.pages.addWidget(self._tasks_page())
+        self.bridge.reader_ready.connect(self._reader_ready)
+        self.bridge.export_done.connect(self._export_done)
+        self.bridge.windows_ready.connect(self._windows_ready)
+        self.bridge.capture_started.connect(self._capture_started)
         self.bridge.release_checked.connect(self._release_checked)
         self.bridge.results.connect(self._display_results)
         self.bridge.candidate.connect(self._review_revision)
@@ -327,7 +340,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.refresh_windows()
         self.set_status("Ready")
         self._show_page(1)
-        self._schedule_expiry()
+        self._expiry=expiry if expiry is not None else {}
+        self._schedule_expiry(trash_only=expiry is not None)
         QTimer.singleShot(800, self._warmup_speech)
         if self.settings["check_updates"] and not self.settings["offline"]:
             QTimer.singleShot(2500,lambda:self._check_release(False))
@@ -471,7 +485,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.title_edit.setPlaceholderText("Leave blank for an AI title" if self.settings["write_notes"] else "Title (optional)")
         self.window_filter = QLineEdit()
         self.window_filter.setPlaceholderText("Which window do you want to record?")
-        self.window_filter.textChanged.connect(self.refresh_windows)
+        self.window_filter.textChanged.connect(lambda: self._populate_windows(self.windows))
         self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.clicked.connect(self.refresh_windows)
 
@@ -855,15 +869,17 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         card.setObjectName("card")
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(18, 16, 18, 16)
-        plan = QLabel("1. Stop audio and screenshots\n2. Write the full transcript\n3. Read screenshot text\n4. Write notes, including marked moments")
-        plan.setObjectName("muted")
-        plan.setWordWrap(True)
+        self.process_elapsed=QLabel("Elapsed 00:00")
+        self.process_elapsed.setObjectName("muted")
+        self.save_timer=QTimer(self)
+        self.save_timer.setInterval(1000)
+        self.save_timer.timeout.connect(self._saving_time)
         self.process_steps = QLabel("Stopping audio and screenshots…")
         self.process_steps.setWordWrap(True)
         self.process_bar = QProgressBar()
         self.process_bar.setRange(0, 0)
-        card_layout.addWidget(plan)
         card_layout.addWidget(self.process_steps)
+        card_layout.addWidget(self.process_elapsed)
         card_layout.addWidget(self.process_bar)
         open_library = QPushButton("Open Library")
         open_library.clicked.connect(lambda: self._show_page(1))
@@ -906,6 +922,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         search_row = QHBoxLayout()
         self.library_search = QLineEdit()
         self.library_search.setPlaceholderText("Search tags, transcripts and screen text")
+        self.library_search.textChanged.connect(self._cancel_reader)
         self.library_search.textChanged.connect(lambda _: self.library_search_timer.start(180))
         self.library_mode = QComboBox()
         self.library_mode.addItem("All", "")
@@ -1014,6 +1031,19 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         playback.addWidget(self.seek_bar,1)
         playback.addWidget(self.follow_playback)
         layout.addLayout(playback)
+        self.pager=QWidget()
+        row=QHBoxLayout(self.pager)
+        row.setContentsMargins(0,0,0,0)
+        self.previous_part=control("‹ Previous",lambda:self._turn_page(-1))
+        self.next_part=control("Next ›",lambda:self._turn_page(1))
+        self.page_range=QLabel()
+        self.page_range.setAlignment(Qt.AlignCenter)
+        self.page_range.setObjectName("muted")
+        row.addWidget(self.previous_part)
+        row.addWidget(self.page_range,1)
+        row.addWidget(self.next_part)
+        self.pager.hide()
+        layout.addWidget(self.pager)
         self.reader_body=QHBoxLayout()
         self.reader_body.addWidget(self.library_preview,1)
         self.context_rail=QScrollArea()
@@ -1321,8 +1351,13 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         return row
 
     def _show_page(self, index: int) -> None:
+        if self._starting and index!=0:
+            self.statusBar().showMessage("Connecting devices. Recording controls will appear shortly.",3500)
+            return
         if index==3:
             index=1
+        if index!=1:
+            self._cancel_reader()
         if index != 1 and self._audio_player:
             self._audio_player.stop()
         self.pages.setCurrentIndex(index)
@@ -1387,12 +1422,38 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
     def refresh_windows(self) -> None:
         if self.session or not hasattr(self, "window_list") or (hasattr(self, "pages") and self.pages.currentIndex() not in (0, 2)):
             return
+        if self._windows_pending or self.isMinimized():
+            return
+        self._windows_pending=True
+        if not self.windows:
+            self.window_filter.setPlaceholderText("Looking for open windows…")
+        def scan():
+            try:
+                windows,error=list_windows(),""
+            except Exception as exc:
+                windows,error=[],str(exc)
+            try:
+                self.bridge.windows_ready.emit(windows,error)
+            except RuntimeError:
+                pass
+        threading.Thread(target=scan,daemon=True).start()
+
+    def _windows_ready(self,windows,error):
+        self._windows_pending=False
+        self.window_filter.setPlaceholderText("Which window do you want to record?")
+        if self.session or self._starting:
+            return
+        if error:
+            self.set_status("Could not refresh windows. "+error)
+            return
+        self._populate_windows(windows)
+
+    def _populate_windows(self,windows):
         current = self.window_list.currentItem()
         selected_items = self.window_list.selectedItems()
         selected_item = selected_items[0] if selected_items else current
         selected = selected_item.data(Qt.UserRole) if selected_item else None
         query = self.window_filter.text().strip().lower()
-        windows = list_windows()
         signature = tuple((window.hwnd, window.title, window.exe, window.minimized) for window in windows)
         if signature == self._window_signature and query == self._window_query:
             self.windows = windows
@@ -1463,9 +1524,14 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 rows = search("" if semantic else query, mode, exclude, cancelled, force=force)
                 if semantic:
                     rows = rank(query,enrich_rows(rows,cancelled))
-                self.bridge.results.emit(ticket, rows)
+                if ticket==self._search_id:
+                    self.bridge.results.emit(ticket, rows)
             except Exception as exc:
-                self.bridge.status.emit(f"Library unavailable: {exc}")
+                if ticket==self._search_id:
+                    try:
+                        self.bridge.status.emit(f"Library unavailable: {exc}")
+                    except RuntimeError:
+                        pass
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -1511,12 +1577,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self.library_stack.setCurrentIndex(0)
         elif requested or self.library_stack.currentIndex()==1:
             self._show_library_item(self.library_list.currentItem())
-        if getattr(self,"_memory_jump",None):
-            folder,t = self._memory_jump
-            self._memory_jump = None
-            if folder == self._selected_library_folder():
-                self.library_find.clear()
-                QTimer.singleShot(0,lambda: self._jump(t) if folder == self._selected_library_folder() else None)
+        if not self._opening:
+            self._finish_memory_jump()
         if not self.library_list.count():
             if self._audio_player:
                 self._audio_player.stop()
@@ -1575,9 +1637,6 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         )
         if consent != QMessageBox.Yes:
             return
-        if window and not any(w.hwnd == window.hwnd and w.pid == window.pid and w.title == window.title for w in list_windows()):
-            QMessageBox.warning(self, APP_NAME, "The selected target changed. Check the preview and try again.")
-            return
         self.live_tabs.setTabEnabled(1, capture_screen)
         self.live_tabs.setCurrentIndex(0)
         self.manual_note.clear()
@@ -1635,18 +1694,48 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             on_captions=self.bridge.captions.emit,
             on_mind=self.bridge.live_mind.emit,
         )
-        try:
-            self.session.start()
-        except Exception as exc:
+        session=self.session
+        self._starting=self._busy=True
+        self.capture_stack.widget(0).setEnabled(False)
+        self.start_btn.setText("Connecting recording devices…")
+        self.nav_capture.setText("Starting…")
+        self.set_status("Starting capture. Wait for the recording timer before speaking.")
+        def connect_sources():
+            error=""
             try:
-                self.session.abort()
-            except Exception as cleanup:
-                exc = RuntimeError(f"{exc}. Cleanup failed: {cleanup}")
-            self.session = None
-            self._busy = False
-            self._set_recording_ui(False)
-            QMessageBox.critical(self, APP_NAME, f"Could not start capture:\n{exc}")
+                if window and not any(w.hwnd==window.hwnd and w.pid==window.pid and w.title==window.title
+                                      for w in list_windows()):
+                    raise RuntimeError("The selected target changed. Check the preview and try again.")
+                session.start()
+            except Exception as exc:
+                error=str(exc) or type(exc).__name__
+                try:
+                    session.abort()
+                except Exception as cleanup:
+                    error+=f" Cleanup failed: {cleanup}"
+            self.bridge.capture_started.emit(session,error)
+        threading.Thread(target=connect_sources,name="capture-start",daemon=True).start()
+
+    def _capture_started(self,session,error):
+        if self.session is not session:
             return
+        self._starting=self._busy=False
+        self.capture_stack.widget(0).setEnabled(True)
+        self.start_btn.setText("Start capture")
+        if error:
+            self.nav_capture.setText("+ Record")
+            self.session=None
+            self._set_recording_ui(False)
+            self.set_status("Could not start recording.")
+            QMessageBox.critical(self, APP_NAME, f"Could not start capture:\n{error}")
+            return
+        window=session.window
+        options=session.options
+        capture_app=options["capture_app"]
+        capture_screen=options["capture_screen"]
+        capture_mic=options["capture_mic"]
+        use_context=options["screen_context"]
+        mode=options["mode"]
         source_bits = []
         if capture_mic:
             source_bits.append("Microphone")
@@ -1988,7 +2077,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.hud.hide()
         self.session.running = False
         self._set_recording_ui(False)
-        self.set_status("Saving capture…")
+        from time import monotonic
+        self.save_started=monotonic()
+        self._saving_time()
+        self.save_timer.start()
+        self.set_status("Stopping devices and saving the last captions…")
         session = self.session
         draft = self.manual_note.toPlainText().strip()
 
@@ -2002,6 +2095,15 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 self.bridge.error.emit(f"Could not finish the capture: {exc}")
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _saving_time(self):
+        from time import monotonic
+        if not self._busy or not self.session:
+            self.save_timer.stop()
+            return
+        elapsed=_clock_label(int(monotonic()-self.save_started))
+        self.nav_capture.setText("Saving · "+elapsed)
+        self.process_elapsed.setText("Elapsed "+elapsed+"   ·   You can browse other recordings while this finishes.")
 
     def set_status(self, text: str) -> None:
         self.banner.setText(text)
@@ -2059,7 +2161,6 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         bar = self.transcript.verticalScrollBar()
         pos=bar.value()
         follow=bar.maximum()-pos<55
-        self.transcript.clear()
         self._caption_speaker = None
         self._caption_start = 0
         blocks: list[str] = []
@@ -2099,7 +2200,26 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             current_draft = draft
             current_uncertain = check
         flush()
-        self.transcript.setHtml("".join(blocks) or "")
+        # Replace only the changed suffix so an earlier selection survives new speech.
+        doc=self.transcript.document()
+        previous=getattr(self,"_caption_blocks",[])
+        shared=0
+        if not doc.isEmpty() and doc.blockCount()==len(previous):
+            for old,new in zip(previous,blocks):
+                if old!=new:
+                    break
+                shared+=1
+        if shared==0:
+            self.transcript.setHtml("".join(blocks))
+        elif shared<len(blocks) or shared<len(previous):
+            from PySide6.QtGui import QTextCursor
+            shared=min(shared,len(blocks)-1,len(previous)-1)
+            cursor=QTextCursor(doc.findBlockByNumber(shared))
+            cursor.beginEditBlock()
+            cursor.movePosition(QTextCursor.End,QTextCursor.KeepAnchor)
+            cursor.insertHtml("".join(blocks[shared:]))
+            cursor.endEditBlock()
+        self._caption_blocks=blocks
         bar = self.transcript.verticalScrollBar()
         bar.setValue(bar.maximum() if follow else pos)
         if hasattr(self, "live_status") and lines:
@@ -2121,7 +2241,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.shots.setCurrentItem(item)
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        if (self.session and self.session.running) or self._busy:
+        if self._starting:
+            event.ignore()
+            self.statusBar().showMessage("Connecting devices. Stop the capture before closing.",4000)
+            return
+        if (self.session and self.session.running) or self._busy or self._exporting:
             event.ignore()
             self.hide()
             self.tray.showMessage(APP_NAME, "Momento is still working. Use the tray to open it again.")
@@ -2130,16 +2254,21 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         event.accept()
 
     def _on_finished(self, folder: str) -> None:
+        self.save_timer.stop()
+        self.nav_capture.setText("+ Record")
+        browsing=bool(self.session and self.pages.currentIndex()!=0)
         self.session = None
         self._busy = False
         self._set_recording_ui(False)
         self.refresh_windows()
-        self._library_folder = None
+        if not browsing:
+            self._library_folder = None
         self._library_retranscribe = False
         if folder:
             self._schedule_expiry(Path(folder))
-        self.library_search.clear()
-        self.library_mode.setCurrentIndex(0)
+        if not browsing:
+            self.library_search.clear()
+            self.library_mode.setCurrentIndex(0)
         self.title_edit.clear()
         self.speaker_limit.setCurrentIndex(0)
         self.rewind.setCurrentIndex(0)
@@ -2150,8 +2279,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         if hasattr(self, "live_result"):
             self.live_result.clear()
         if folder:
-            self._pending_selection = folder
-            self._show_page(1)
+            if not browsing:
+                self._pending_selection = folder
+                self._show_page(1)
+            elif self.pages.currentIndex()==1 and self.library_stack.currentIndex()==0:
+                self.refresh_library()
             from meetings.store import read_json
             meta = read_json(Path(folder) / "meeting.json")
             if meta.get("partial") or meta.get("interruption"):
@@ -2317,6 +2449,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self.set_status("Wait for the current job to finish.")
             return None
         folder = Path(item.data(Qt.UserRole)) if item else None
+        if folder and folder==self._exporting:
+            self.statusBar().showMessage("This recording is being exported. Other recordings remain available.",4000)
+            return None
         if folder and self.session and folder == self.session.folder:
             return None
         return folder
@@ -2324,11 +2459,76 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
     def _show_library_item(self, current: QListWidgetItem | None, _previous=None) -> None:
         if not current:
             return
+        self.library_list.setCurrentItem(current)
         folder = Path(current.data(Qt.UserRole))
-        self.library_stack.setCurrentIndex(1)
-        if folder == self._library_folder:
+        if folder==self._opening:
             return
-        self._render_library_view(folder)
+        self._reader_ticket+=1
+        ticket=self._reader_ticket
+        if folder==self._library_folder:
+            self._opening=None
+            self._reset_opening_status()
+            self.library_stack.setCurrentIndex(1)
+            self._finish_memory_jump()
+            return
+        self._opening=folder
+        self.library_stack.setCurrentIndex(0)
+        self.library_count.setText("Opening…")
+        self.statusBar().showMessage("Preparing transcript and timeline…  ·  Esc to cancel")
+        def prepare():
+            try:
+                view=build_timeline(folder,persist=False)
+                meta=view["meta"]
+                if ticket!=self._reader_ticket:
+                    return
+                if not meta.get("notes_stale") and "highlights" not in meta:
+                    from .insights import highlights
+                    meta["highlights"]=highlights(view["segments"],meta.get("evidence",[]))
+                error=""
+            except Exception as exc:
+                view,error=None,str(exc)
+            try:
+                self.bridge.reader_ready.emit(ticket,folder,view,error)
+            except RuntimeError:
+                pass
+        threading.Thread(target=prepare,daemon=True).start()
+
+    def _cancel_reader(self):
+        if self._opening:
+            self._reader_ticket+=1
+            self._opening=None
+            self._memory_jump=None
+            self._reset_opening_status()
+
+    def _reset_opening_status(self):
+        self.statusBar().clearMessage()
+        count=self.library_list.count()
+        self.library_count.setText("1 capture" if count==1 else f"{count} captures")
+
+    def _reader_ready(self,ticket,folder,view,error):
+        if ticket!=self._reader_ticket or folder!=self._opening:
+            return
+        self._opening=None
+        self._reset_opening_status()
+        item=self.library_list.currentItem()
+        if not item or Path(item.data(Qt.UserRole))!=folder:
+            self._memory_jump=None
+            return
+        if view is None:
+            self._memory_jump=None
+            self.set_status("Cannot open recording. "+error)
+            return
+        self._render_library_view(folder,view)
+        self._finish_memory_jump()
+
+    def _finish_memory_jump(self):
+        if getattr(self,"_memory_jump",None):
+            folder,t=self._memory_jump
+            self._memory_jump=None
+            if folder==self._library_folder:
+                self.library_find.clear()
+                QTimer.singleShot(0,lambda:self._jump(t) if folder==self._library_folder and
+                                  self.library_stack.currentIndex()==1 and self.pages.currentIndex()==1 else None)
 
     def _clear_library_view(self, message: str = "") -> None:
         if message:
@@ -2356,14 +2556,16 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self.library_layout.addWidget(empty)
             self.library_layout.addStretch(1)
 
-    def _render_library_view(self, folder: Path) -> None:
+    def _render_library_view(self, folder: Path, view=None) -> None:
+        self._cancel_reader()
         if self._audio_player:
             self._audio_player.stop()
             self._audio_player.setSource(QUrl())
         self.seek_bar.hide()
         self.follow_playback.hide()
         try:
-            view = build_timeline(folder, persist=False)
+            if view is None:
+                view = build_timeline(folder, persist=False)
         except Exception as exc:
             self._library_folder = None
             self.library_stack.setCurrentIndex(0)
@@ -2546,13 +2748,18 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             empty = QLabel("Nothing was saved for this capture.")
             empty.setObjectName("muted")
             self.library_layout.addWidget(empty)
-        shot_number = {shot["file"]: index + 1 for index, shot in enumerate(view["shots"])}
+        self._shot_number={shot["file"]:i+1 for i,shot in enumerate(view["shots"])}
         self.inline_frames=[]
-        self._chapter_widgets = []
-        for chapter in view["chapters"]:
-            card = self._chapter_card(chapter, shot_number, len(view["shots"]))
-            self._chapter_widgets.append((card, chapter))
-            self.library_layout.addWidget(card)
+        self._chapter_widgets=[]
+        self._chapter_starts=[c["start"] for c in view["chapters"]]
+        self._page_keys=None
+        self._page_number=0
+        self._filter_text=None
+        self._page_size=12
+        self._page_container=QWidget()
+        self._page_layout=QVBoxLayout(self._page_container)
+        self._page_layout.setContentsMargins(0,0,0,0)
+        self.library_layout.addWidget(self._page_container)
         self.library_layout.addStretch(1)
         self.review_mode.currentIndexChanged.connect(self._review_section)
         default = {"Screen review":2,"Lecture":3}.get(view["meta"].get("mode"),0)
@@ -2568,6 +2775,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         for i,button in self.review_buttons:
             button.setChecked(i==index)
         self.learning_button.setText(self.review_mode.itemText(index) if index in (2,3) else "Learn")
+        if index==1 and self._load_related:
+            self._load_related()
+            self._load_related=None
         self.related_panel.setVisible(index==1 and self.related_layout.count()>0)
         self.empty_moments.setVisible(index==4 and self.strip is None)
         if index in (2,3) and index not in self.guide_panels:
@@ -2586,21 +2796,13 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 widget.setVisible(index==1)
         self.library_find.setVisible(index==0)
         self._rail_visibility()
+        self._page_container.setVisible(index==0)
         if index:
-            for card,_ in self._chapter_widgets:
-                card.hide()
+            self.pager.hide()
         else:
             self._filter_library_chapters(self.library_find.text())
 
-    def _chapter_card(self, chapter: dict, shot_number: dict, shot_total: int) -> QWidget:
-        card = QFrame()
-        card.setObjectName("speechCard")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(4, 4, 8, 8)
-        start = _clock_label(chapter.get("start") or 0)
-        end = _clock_label(chapter.get("end") or chapter.get("start") or 0)
-        if not chapter.get("speech"):
-            layout.addWidget(control(start,lambda:self._jump(chapter["start"])),alignment=Qt.AlignLeft)
+    def _chapter_card(self, chapter: dict, shot_number: dict, shot_total: int, reuse=None) -> QWidget:
         runs=[]
         for segment in chapter.get("speech",[]):
             name=segment.get("speaker") or "Voice"
@@ -2608,12 +2810,37 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 runs[-1][1]+=" "+segment.get("text","")
             else:
                 runs.append([name,segment.get("text",""),segment.get("start",chapter["start"])])
+        if (reuse is not None and runs and len(runs)==len(reuse.turns)
+                and not chapter.get("shots") and not reuse.has_frames):
+            for (name,text,seconds),(speaker,stamp,body) in zip(runs,reuse.turns):
+                speaker.setText(name)
+                stamp.setText(_clock_label(seconds))
+                stamp.seconds=seconds
+                body.setText(text)
+            if reuse.property("playing"):
+                reuse.setProperty("playing",False)
+                reuse.style().unpolish(reuse)
+                reuse.style().polish(reuse)
+            return reuse
+        card = QFrame()
+        card.setObjectName("speechCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(4, 4, 8, 8)
+        start = _clock_label(chapter.get("start") or 0)
+        card.turns=[]
+        card.has_frames=bool(chapter.get("shots"))
+        if not runs:
+            layout.addWidget(control(start,lambda:self._jump(chapter["start"])),alignment=Qt.AlignLeft)
         for name,text,seconds in runs:
             speaker=control(name,self._edit_library_transcript)
             speaker.setToolTip("Edit speaker names or correct this transcript")
             line=QHBoxLayout()
             line.addWidget(speaker)
-            line.addWidget(control(_clock_label(seconds),lambda _,s=seconds:self._jump(s)))
+            stamp=QPushButton(_clock_label(seconds))
+            stamp.setObjectName("link")
+            stamp.seconds=seconds
+            stamp.clicked.connect(lambda _,b=stamp:self._jump(b.seconds))
+            line.addWidget(stamp)
             line.addStretch()
             layout.addLayout(line)
             body=QLabel(text)
@@ -2622,6 +2849,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             body.setWordWrap(True)
             body.setTextInteractionFlags(Qt.TextSelectableByMouse)
             layout.addWidget(body)
+            card.turns.append((speaker,stamp,body))
         shots = chapter.get("shots") or []
         if shots:
             flow = FlowLayout(spacing=8)
@@ -2643,9 +2871,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         thumb.setFixedSize(120, 68)
         thumb.setAlignment(Qt.AlignCenter)
         thumb.setObjectName("preview")
-        cached = thumb_path(Path(shot["path"]))
-        if cached.exists():
-            thumb.setPixmap(pixmap_from_path(cached).scaled(120, 68, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        entry=self.strip_icons.get(str(shot["path"]))
+        if entry and not entry.icon().isNull():
+            thumb.setPixmap(entry.icon().pixmap(120,68))
         else:
             thumb.setText("…")
         self._thumb_labels.setdefault(str(shot["path"]), []).append(thumb)
@@ -2762,17 +2990,21 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                     return
                 current = path if path.exists() else path.with_suffix(".jpg")
                 try:
-                    thumb = ensure_thumb(current)
+                    from .vault import read_bytes
+                    thumb = QImage.fromData(read_bytes(ensure_thumb(current)))
                 except Exception:
                     continue
-                self.bridge.thumb.emit(token, str(path), str(thumb))
+                try:
+                    self.bridge.thumb.emit(token,str(path),thumb)
+                except RuntimeError:
+                    return
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _apply_thumb(self, token: int, source: str, thumb: str) -> None:
+    def _apply_thumb(self, token: int, source: str, thumb: QImage) -> None:
         if token != self._thumb_token:
             return
-        pix = pixmap_from_path(thumb)
+        pix = QPixmap.fromImage(thumb)
         if pix.isNull():
             return
         if self._library_shots and self.frame_index>=0 and source==str(self._library_shots[self.frame_index]["path"]):
@@ -2788,7 +3020,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         matches = []
         if not needle:
             return matches
-        for card, chapter in getattr(self, "_chapter_widgets", []):
+        for card, chapter in enumerate(self._library_view["chapters"]):
             for t,kind,text in chapter.get("annotations",[]):
                 if needle in text.lower():
                     matches.append((card,t,text))
@@ -2803,38 +3035,83 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         return matches
 
     def _next_match(self):
-        matches = self._library_matches(self.library_find.text() if hasattr(self, "library_find") else "")
-        if not matches:
-            cards = [c for c, _ in self._chapter_widgets if not c.isHidden()]
-            if cards:
-                self._match_index = (getattr(self, "_match_index", -1) + 1) % len(cards)
-                self.library_preview.ensureWidgetVisible(cards[self._match_index])
-                self.set_status(f"Match {self._match_index + 1} of {len(cards)}")
+        if not self._matches:
             return
-        self._match_index = (getattr(self, "_match_index", -1) + 1) % len(matches)
-        card, stamp, snippet = matches[self._match_index]
-        self.library_preview.ensureWidgetVisible(card)
-        if hasattr(self, "_jump"):
-            self._jump(stamp)
-        self.set_status(f"Match {self._match_index + 1} of {len(matches)} · {_clock_label(stamp)} · {snippet[:90]}")
+        self._match_index=(self._match_index+1)%len(self._matches)
+        key,stamp,snippet=self._matches[self._match_index]
+        self._reveal_chapter(key)
+        self._jump(stamp)
+        self.set_status(f"Match {self._match_index+1} of {len(self._matches)} · {_clock_label(stamp)} · {snippet[:90]}")
 
-    def _filter_library_chapters(self, query: str) -> None:
-        self._match_index = -1
-        needle = query.strip().lower()
-        matches = self._library_matches(query)
-        matched_cards = {id(card) for card, _stamp, _snippet in matches}
-        for card, chapter in getattr(self, "_chapter_widgets", []):
-            blob = " ".join(
-                f"{segment.get('speaker') or ''} {segment.get('text') or ''}"
-                for segment in chapter.get("speech") or []
-            )
-            blob += " " + " ".join(
-                f"{shot.get('description') or ''} {shot.get('ocr') or ''} {shot.get('speech') or ''}"
-                for shot in chapter.get("shots") or []
-            )
-            card.setVisible(not needle or needle in blob.lower() or id(card) in matched_cards)
-        if needle and matches:
-            self.set_status(f"{len(matches)} sentence match{'es' if len(matches) != 1 else ''}. Press Enter for the next one.")
+    def _filter_library_chapters(self,query):
+        needle=query.strip().lower()
+        if needle!=self._filter_text:
+            self._filter_text=needle
+            self._match_index=-1
+            self._matches=self._library_matches(needle)
+            self._filtered_keys=(list(dict.fromkeys(k for k,_,_ in self._matches))
+                                 if needle else list(range(len(self._chapter_starts))))
+            self._page_number=0
+        self._show_part(self._page_number)
+
+    def _turn_page(self,step):
+        if self._audio_player and self._audio_player.isPlaying():
+            self.follow_playback.setChecked(False)
+        self._show_part(self._page_number+step)
+        self.library_preview.verticalScrollBar().setValue(0)
+
+    def _reveal_chapter(self,key):
+        if key not in self._filtered_keys:
+            self.library_find.clear()
+        if key not in self._page_keys:
+            self._show_part(self._filtered_keys.index(key)//self._page_size)
+        card=self._chapter_widgets[self._page_keys.index(key)][0]
+        self.library_preview.ensureWidgetVisible(card)
+        QTimer.singleShot(0,lambda: self.library_preview.ensureWidgetVisible(card)
+                          if any(c is card for c,_ in self._chapter_widgets) else None)
+
+    def _show_part(self,number):
+        # Keep the search index for the entire timeline, but bound the Qt widget tree.
+        total=len(self._filtered_keys)
+        last=max(0,(total-1)//self._page_size)
+        self._page_number=max(0,min(last,number))
+        start=self._page_number*self._page_size
+        keys=self._filtered_keys[start:start+self._page_size]
+        chapters=self._library_view["chapters"]
+        self.pager.setVisible(bool(last or self._filter_text))
+        self.previous_part.setEnabled(start>0)
+        self.next_part.setEnabled(self._page_number<last)
+        caption="No matches"
+        if keys:
+            caption=_clock_label(chapters[keys[0]]["start"])+" – "+_clock_label(chapters[keys[-1]]["end"])
+            if last:
+                caption+=f"    ·    Part {self._page_number+1} of {last+1}"
+            if self._filter_text:
+                caption+=f"    ·    {len(self._matches)} matches"
+        self.page_range.setText(caption)
+        if keys==self._page_keys:
+            return
+        previous=self._chapter_widgets
+        self._page_keys=keys
+        self._chapter_widgets=[]
+        self.inline_frames=[]
+        self._thumb_labels={}
+        for i,key in enumerate(keys):
+            chapter=chapters[key]
+            old=previous[i][0] if i<len(previous) else None
+            card=self._chapter_card(chapter,self._shot_number,len(self._library_shots),old)
+            self._chapter_widgets.append((card,chapter))
+            if card is not old:
+                if old is not None:
+                    self._page_layout.removeWidget(old)
+                    old.hide()
+                    old.deleteLater()
+                self._page_layout.insertWidget(i,card)
+        for card,_ in previous[len(keys):]:
+            self._page_layout.removeWidget(card)
+            card.hide()
+            card.deleteLater()
+        self._rail_visibility()
 
     def _edit_library_transcript(self) -> None:
         folder = self._selected_library_folder()
@@ -2993,6 +3270,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             folder, on_status=self.bridge.status.emit, preview=True)))
 
     def _export_library_item(self) -> None:
+        if self._exporting:
+            self.statusBar().showMessage("An export is already in progress.",3500)
+            return
         folder = self._selected_library_folder()
         if not folder:
             return
@@ -3644,8 +3924,32 @@ def main() -> None:
     if not lock.tryLock(0):
         QMessageBox.information(None, APP_NAME, "Momento is already open. Check the tray.")
         return
-    notices = startup_recovery()
-    window = MainWindow()
+    # Do not expose recordings until interrupted sessions and retention have been checked.
+    from PySide6.QtCore import QEventLoop,QThread
+    from PySide6.QtWidgets import QProgressDialog
+    class Recovery(QThread):
+        def run(self):
+            self.expiry={}
+            try:
+                self.notices=startup_recovery(self.expiry)
+            except Exception as exc:
+                self.failure=exc
+    recovery=Recovery()
+    loop=QEventLoop()
+    recovery.finished.connect(loop.quit,Qt.QueuedConnection)
+    progress=QProgressDialog("Checking saved recordings and recovering interrupted sessions…", "",0,0)
+    progress.setWindowTitle(APP_NAME)
+    progress.setCancelButton(None)
+    progress.setWindowFlag(Qt.WindowCloseButtonHint,False)
+    progress.setMinimumDuration(350)
+    progress.setValue(0)
+    recovery.start()
+    loop.exec()
+    progress.reset()
+    if hasattr(recovery,"failure"):
+        raise recovery.failure
+    notices=recovery.notices
+    window = MainWindow(recovery.expiry)
     window.show()
     if notices:
         QMessageBox.warning(window, APP_NAME, "\n".join(notices))

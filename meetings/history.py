@@ -30,12 +30,13 @@ def restore(folder, revision):
             (folder / name).unlink(missing_ok=True)
 
 
-def expire_audio(folder, now=None):
+def expire_audio(folder, now=None, *, meta=None):
     """Enforce an opt-in expiry while running and on the next launch."""
     path = folder / "meeting.json"
     if not path.exists():
         return False
-    meta = read_json(path)
+    if meta is None:
+        meta = read_json(path)
     deadline = meta.get("audio_expires")
     if not deadline or (now if now is not None else time.time()) < deadline:
         return False
@@ -45,15 +46,17 @@ def expire_audio(folder, now=None):
     return True
 
 
-def startup_recovery():
+def startup_recovery(expiry=None):
     messages = []
     for folder in list_meetings():
         try:
             path = folder / "meeting.json"
             if not path.exists():
                 continue
-            expire_audio(folder)
             meta = read_json(path)
+            expire_audio(folder,meta=meta)
+            if expiry is not None and meta.get("audio_expires"):
+                expiry[folder]=float(meta["audio_expires"])
             if meta.get("schema") != 2 or meta.get("state") not in {"recording", "processing", "cleanup_pending"}:
                 continue
             recovered = _recover_transcript(folder, meta)
