@@ -95,3 +95,7 @@ RC6 could retain a generic chapter after a single-section model response. With s
 ## 1.0.0-rc.8 compared with 1.0.0-rc.7
 
 RC7 compared two recordings. Meeting prep now links up to eight, with exact date-change cues on otherwise identical wording and explicit reminders. A two-session fixture found divergent launch dates and retained the reminder link. Collections group highlights. Masking is heuristic and requires review.
+
+## 1.0.0-rc.9 compared with 1.0.0-rc.8
+
+Two-hour synthetic fixture, single local runs. RC8 and RC9 reached reader ready in 333 and 279 ms, search took 26 and 15 ms, playback jumps to 3600 and 7100 seconds took 76 and 76 ms versus 44 and 30 ms. First caption update varied from 135 to 145 ms. RC9 creates viewport delegates instead of twelve widget cards. The regression checks both displays, search and seeking.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.9 · preview
+
+Add a continuous transcript for long recordings. Search, follow playback and open frames without paging. Select Pages for the existing layout with inline thumbnails.
+
 ## 1.0.0-rc.8 · preview
 
 Build project preparation briefs, connected follow-ups, highlight collections and editable redacted copies.

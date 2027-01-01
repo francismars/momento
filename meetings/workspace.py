@@ -312,6 +312,12 @@ class Workspace:
                 self._chapter_starts and not self._filter_text):
             from bisect import bisect_right
             key=max(0,bisect_right(self._chapter_starts,pos/1000)-1)
+            if self._continuous():
+                root=self.reader.rootObject()
+                if root.property("playing")!=key:
+                    root.setProperty("playing",key)
+                    root.reveal(key)
+                return
             if key not in self._page_keys:
                 self._reveal_chapter(key)
         for card, chapter in getattr(self, "_chapter_widgets", []):

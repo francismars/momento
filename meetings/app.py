@@ -2814,8 +2814,16 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._page_container=QWidget()
         self._page_layout=QVBoxLayout(self._page_container)
         self._page_layout.setContentsMargins(0,0,0,0)
+        from .design import continuous_reader
+        self.reader=continuous_reader(self,view["chapters"]) if len(self._chapter_starts)>12 else None
+        self.page_choice=QCheckBox("Pages")
+        self.page_choice.toggled.connect(lambda:self._review_section(self.review_mode.currentIndex()))
+        tools.addWidget(self.page_choice)
         self.library_layout.addWidget(self._page_container)
-        self.library_layout.addStretch(1)
+        if self.reader:
+            self.library_layout.addWidget(self.reader,1)
+        else:
+            self.library_layout.addStretch(1)
         self.review_mode.currentIndexChanged.connect(self._review_section)
         default = {"Screen review":2,"Lecture":3}.get(view["meta"].get("mode"),0)
         if default:
@@ -2851,7 +2859,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
                 widget.setVisible(index==1)
         self.library_find.setVisible(index==0)
         self._rail_visibility()
-        self._page_container.setVisible(index==0)
+        self.page_choice.setVisible(index==0 and self.reader is not None)
+        if self.reader:
+            self.reader.setVisible(index==0 and self._continuous())
+        self._page_container.setVisible(index==0 and not self._continuous())
         if index:
             self.pager.hide()
         else:
@@ -3100,6 +3111,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._jump(stamp)
         self.set_status(f"Match {self._match_index+1} of {len(self._matches)} · {_clock_label(stamp)} · {snippet[:90]}")
 
+    def _continuous(self):
+        return self.reader is not None and not self.page_choice.isChecked()
+
     def _filter_library_chapters(self,query):
         needle=query.strip().lower()
         if needle!=self._filter_text:
@@ -3109,6 +3123,18 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self._filtered_keys=(list(dict.fromkeys(k for k,_,_ in self._matches))
                                  if needle else list(range(len(self._chapter_starts))))
             self._page_number=0
+        if self._continuous():
+            self.pager.setVisible(bool(needle))
+            self.previous_part.hide()
+            self.next_part.hide()
+            self.page_range.setText(f"{len(self._matches)} results")
+            self.reader.rows.keys=self._filtered_keys
+            root=self.reader.rootObject()
+            root.setProperty("total",len(self._filtered_keys))
+            root.refresh()
+            return
+        self.previous_part.show()
+        self.next_part.show()
         self._show_part(self._page_number)
 
     def _turn_page(self,step):
@@ -3120,6 +3146,9 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
     def _reveal_chapter(self,key):
         if key not in self._filtered_keys:
             self.library_find.clear()
+        if self._continuous():
+            self.reader.rootObject().reveal(self._filtered_keys.index(key))
+            return
         if key not in self._page_keys:
             self._show_part(self._filtered_keys.index(key)//self._page_size)
         card=self._chapter_widgets[self._page_keys.index(key)][0]

@@ -185,6 +185,8 @@ class Shell:
     def _apply_theme(self,dark):
         self.dark=bool(dark)
         self.settings["dark"]=self.dark
+        if getattr(self,"_library_folder",None) and getattr(self,"reader",None):
+            self.reader.rootObject().setProperty("dark",self.dark)
         self.setStyleSheet(theme(self.dark))
         self.hud.setStyleSheet(theme(self.dark))
         if self.live_trace:
@@ -330,5 +332,63 @@ def signal_strip(review=False):
         chart.setAccessibleName("Jump by speech activity" if review else "Recent audio levels")
         chart.setToolTip("Speech activity · click to jump" if review else "Input level over the last six seconds")
         return chart
+    except (ImportError,RuntimeError):
+        return None
+
+
+from PySide6.QtCore import QObject, Slot
+
+
+class VisibleEntries(QObject):
+    def __init__(self,parent,chapters,numbers):
+        super().__init__(parent)
+        self.chapters=chapters
+        self.numbers=numbers
+        self.keys=[]
+
+    @Slot(int,result="QVariantList")
+    def entry(self,index):
+        if not 0<=index<len(self.keys):
+            return []
+        chapter=self.chapters[self.keys[index]]
+        result=[]
+        for row in chapter.get("speech",[]):
+            speaker=row.get("speaker") or "Voice"
+            if row.get("review_voice"):
+                speaker+=" · check voice"
+            if result and speaker==result[-1]["speaker"]:
+                result[-1]["body"]+=" "+row.get("text","")
+            else:
+                result.append(dict(speaker=speaker,body=row.get("text",""),seconds=row.get("start",chapter["start"]),image=-1))
+        for shot in chapter.get("shots",[]):
+            result.append(dict(speaker="Screen",body=shot.get("description") or (shot.get("ocr") or "")[:160],
+                               seconds=shot["time"],image=self.numbers[shot["file"]]-1))
+        for item in result:
+            seconds=int(item["seconds"])
+            item["stamp"]=f"{seconds//60:02}:{seconds%60:02}"
+            item["dot"]=["#159975","#ab72de","#4286cf","#db8653","#c55077"][sum(map(ord,item["speaker"]))%5]
+        return sorted(result,key=lambda r:r["seconds"])
+
+
+def continuous_reader(owner,chapters):
+    try:
+        from PySide6.QtQuickWidgets import QQuickWidget
+        surface=QQuickWidget()
+        surface.rows=VisibleEntries(surface,chapters,owner._shot_number)
+        surface.rootContext().setContextProperty("sourceRows",surface.rows)
+        surface.setResizeMode(QQuickWidget.SizeRootObjectToView)
+        surface.setSource(QUrl.fromLocalFile(str(Path(__file__).with_name("Reader.qml"))))
+        root=surface.rootObject()
+        if root is None:
+            surface.deleteLater()
+            return None
+        root.setProperty("dark",owner.dark)
+        root.seek.connect(owner._jump)
+        root.correct.connect(owner._edit_library_transcript)
+        root.frame.connect(owner._open_library_shot)
+        root.manualScroll.connect(lambda:owner.follow_playback.setChecked(False))
+        surface.setAccessibleName("Continuous transcript")
+        surface.setMinimumHeight(190)
+        return surface
     except (ImportError,RuntimeError):
         return None
