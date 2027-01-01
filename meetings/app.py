@@ -153,6 +153,7 @@ class FlowLayout(QLayout):
 class Bridge(QObject):
     reader_ready = Signal(int,object,object,str)
     export_done = Signal(str,str)
+    usage_ready = Signal(str)
     windows_ready = Signal(object,str)
     capture_started = Signal(object,str)
     release_checked = Signal(str,bool)
@@ -997,6 +998,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.more_library = QPushButton("More")
         menu = QMenu(self.more_library)
         for label, fn in [
+            ("Back up recording…", self._backup_recording),
             ("Copy transcript", self._copy_library_transcript), ("Edit transcript", self._edit_library_transcript),
             ("Tags and favorite", self._organize), ("Rename", self._rename_library_item), ("Transcribe again", self._retranscribe_library_item),
             ("Describe screenshots", self._describe_shots), ("Regenerate notes and chapters", self._regenerate), ("Edit my notes", self._edit_personal),

@@ -619,6 +619,20 @@ class Desktop(unittest.TestCase):
         store.restore_capture(next((store.MEETINGS_DIR / "_trash").iterdir()))
         self.assertEqual(catalog.search("monday")[0]["title"], "Example")
 
+    def test_storage_and_backup(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"audio.wav").write_bytes(b"abc")
+            (root/"_trash").mkdir()
+            (root/"_trash"/"a.jpg").write_bytes(b"ab")
+            self.assertEqual(store.capture_usage(root),dict(audio=3,trash=2,other=0,images=0))
+            with zipfile.ZipFile(root/"bad.zip","w") as archive:
+                archive.writestr("meeting.json",'{"screenshots":[{"file":"missing.png"}]}')
+            with self.assertRaises(ValueError):
+                export.check_backup(root/"bad.zip")
+
     def test_archive(self):
         edits.save_capture_segments(self.folder, self.rows)
         for name in ("app.pcm", "mixed.wav", "internal.log"):
@@ -628,6 +642,7 @@ class Desktop(unittest.TestCase):
             self.assertEqual(set(z.namelist()), set(export.DOCUMENTS))
         with self.assertRaises(FileExistsError):
             export.export_capture(self.folder)
+        export.check_backup(dest)
         new = export.restore_archive(dest)
         self.assertEqual(edits.load_capture_segments(new), self.rows)
         with zipfile.ZipFile(dest, "a") as z:

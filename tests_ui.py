@@ -322,6 +322,16 @@ class DesktopUI(unittest.TestCase):
             self.assertEqual(dialog.list.count(),1)
         dialog.deleteLater()
 
+    def test_declined_backup_writes_nothing(self):
+        folder=store.new_meeting_dir("Test")
+        output=folder.parent/"declined.zip"
+        with patch.object(m.QFileDialog,"getSaveFileName",return_value=(str(output),"")), \
+                patch.object(m.QMessageBox,"question",return_value=m.QMessageBox.No) as confirm:
+            self.w._save_export(folder,backup=True)
+            confirm.assert_called_once()
+            self.assertIsNone(self.w._exporting)
+            self.assertFalse(output.exists())
+
     def test_background_export_and_audio(self):
         import threading,zipfile
         from meetings import export

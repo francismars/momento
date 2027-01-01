@@ -28,7 +28,7 @@ internal static class DesktopSetup
         }
         if (verify) return 0;
         var setup = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                                         "/d /c Setup-Desktop.cmd unattended");
+                                         "/d /c Setup-Desktop.cmd installer");
         setup.WorkingDirectory = root;
         setup.UseShellExecute = false;
         using (var process = Process.Start(setup)) {
@@ -53,10 +53,10 @@ internal static class DesktopSetup
         try {
             if (verify) return Run(null, true);
             string baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Momento");
-            string root = Path.Combine(baseDir, "versions", "1.0.0-rc.9-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            if (MessageBox.Show("Install Momento for this account? Requires Python 3.13 x64. Setup downloads packages, FFmpeg, two Whisper models and a WeSpeaker voice model. Existing portable captures stay in their original folder.\n\n" + root, "Momento Desktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return 0;
+            string root = Path.Combine(baseDir, "versions", "1.0.0-rc.10-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            if (MessageBox.Show("Install Momento for this account? If Python 3.13 x64 is missing, setup can offer to install it with WinGet. Setup downloads packages, FFmpeg, two Whisper models and WeSpeaker and MiniLM models. Existing portable captures stay in their original folder.\n\n" + root, "Momento Desktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return 0;
             Directory.CreateDirectory(root);
-            File.WriteAllText(Path.Combine(root, "installed.flag"), "1.0.0-rc.9");
+            File.WriteAllText(Path.Combine(root, "installed.flag"), "1.0.0-rc.10");
             return Run(root, false);
         } catch (Exception ex) {
             if (!verify) MessageBox.Show(ex.Message, "Momento setup");

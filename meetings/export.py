@@ -144,3 +144,17 @@ def import_file(path, options):
         saved.update(audio_kept=bool(kept_audio_path(folder)),
                      state="ready" if (folder / "transcript.txt").exists() else "interrupted")
         write_json(folder / "meeting.json", saved)
+
+
+def check_backup(path):
+    with zipfile.ZipFile(path) as archive:
+        entries=archive.infolist()
+        if (len(entries)>20000 or sum(e.file_size for e in entries)>4_000_000_000
+                or any(e.filename in DOCUMENTS and e.file_size>64_000_000 for e in entries)):
+            raise ValueError("This ZIP exceeds the import limit. Keep the original recording.")
+        if archive.testzip() or "meeting.json" not in archive.namelist():
+            raise ValueError("Backup integrity check failed. Keep the original recording.")
+        names=set(archive.namelist())
+        meta=json.loads(archive.read("meeting.json"))
+        if any("screenshots/"+s["file"] not in names for s in meta.get("screenshots",[])):
+            raise ValueError("Backup is missing an image. Keep the original recording.")

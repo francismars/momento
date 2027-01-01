@@ -539,15 +539,24 @@ class Workspace:
         self.set_status("Importing…")
         self._run_job(lambda: self.bridge.finished.emit(str(import_file(Path(path), options))))
 
-    def _save_export(self, folder):
+    def _backup_recording(self):
+        folder=self._selected_library_folder()
+        if folder and not self._exporting:
+            self._save_export(folder,backup=True)
+
+    def _save_export(self, folder, backup=False):
         from .export import export_selected
         options = {"Notes (*.md)": ".md", "Transcript (*.txt)": ".txt", "Subtitles (*.srt)": ".srt",
                    "Portable capture with images and replay audio (*.zip)": ".zip"}
-        path, choice = QFileDialog.getSaveFileName(self, "Export a copy", folder.name, ";;".join(options))
+        if backup:
+            options={"Portable backup (*.zip)":".zip"}
+        path, choice = QFileDialog.getSaveFileName(self, "Back up recording" if backup else "Export a copy", folder.name, ";;".join(options))
         if path:
             dest = Path(path)
             if not dest.suffix:
                 dest = dest.with_suffix(options[choice])
+            if backup and dest.suffix.lower()!=".zip":
+                dest=dest.with_name(dest.name+".zip")
             if dest.suffix.lower() == ".zip" and QMessageBox.question(self, "Private archive",
                     "Export current text, full meeting metadata, on-screen text, images and retained replay audio? "
                     "The ZIP is unencrypted. Temporary recovery audio and previous revisions are excluded.",
@@ -558,6 +567,9 @@ class Workspace:
             def write_copy():
                 try:
                     export_selected(folder,dest)
+                    if backup:
+                        from .export import check_backup
+                        check_backup(dest)
                     error=""
                 except Exception as exc:
                     error=str(exc) or type(exc).__name__

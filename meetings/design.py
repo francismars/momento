@@ -207,6 +207,10 @@ class Shell:
         group.addItems(["Privacy & appearance","Audio & screen","Captions & speakers","AI notes","Diagnostics"])
         bar.addWidget(group)
         bar.addStretch()
+        usage=button("Check storage",self._check_storage)
+        self.usage_button=usage
+        self.bridge.usage_ready.connect(self._display_usage)
+        bar.addWidget(usage)
         bar.addWidget(test_all)
         bar.addWidget(save)
         outer.addLayout(bar)
@@ -215,9 +219,31 @@ class Shell:
             for j,card in enumerate(cards):
                 card.setVisible(j in ((0,),(1,2,3),(4,5,6),(7,),(8,9,10))[i])
             test_all.setVisible(i==4)
+            usage.setVisible(i==4)
             scroll.verticalScrollBar().setValue(0)
         group.currentIndexChanged.connect(display)
         display(0)
+
+    def _check_storage(self):
+        import threading
+        from .store import capture_usage, meetings_dir
+        self.usage_button.setEnabled(False)
+        self.usage_button.setText("Counting…")
+        def measure():
+            try:
+                totals=capture_usage(meetings_dir())
+                text="Capture folder including Trash · %.1f MiB\n"%(sum(totals.values())/1048576)
+                text+="\n".join(f"{key.title()}   {size/1048576:.1f} MiB" for key,size in totals.items())
+            except OSError:
+                text="Some files are unavailable. Try again after saving."
+            self.bridge.usage_ready.emit(text)
+        threading.Thread(target=measure,daemon=True).start()
+
+    def _display_usage(self,text):
+        from PySide6.QtWidgets import QMessageBox
+        self.usage_button.setEnabled(True)
+        self.usage_button.setText("Check storage")
+        QMessageBox.information(self,"Recording storage",text+"\n\nBack up a recording from More. Restore its ZIP with Library → Import.")
 
     def _layout_live(self):
         wide=self.width()>=1060 and not self.focus_mode.isChecked() and self.live_tabs.isTabEnabled(2)

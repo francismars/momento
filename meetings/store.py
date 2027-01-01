@@ -184,3 +184,28 @@ def restore_capture(path):
     if dest.exists():
         raise FileExistsError("A capture already has that name.")
     return path.rename(dest)
+
+
+def capture_usage(root):
+    """Count file bytes only. Do not follow links or directory junctions."""
+    totals=dict(audio=0,images=0,other=0,trash=0)
+    def failed(error):
+        raise error
+    for folder,dirs,files in root.walk(on_error=failed):
+        dirs[:]=[d for d in dirs if not (folder/d).is_junction() and not (folder/d).is_symlink()]
+        for name in files:
+            path=folder/name
+            if path.is_symlink() or path.is_junction():
+                continue
+            kind="other"
+            if path.relative_to(root).parts[0]=="_trash":
+                kind="trash"
+            elif path.suffix.lower() in {".wav",".m4a",".ogg",".pcm",".mp3",".flac"}:
+                kind="audio"
+            elif path.suffix.lower() in {".jpg",".jpeg",".png",".webp"}:
+                kind="images"
+            try:
+                totals[kind]+=path.stat().st_size
+            except FileNotFoundError:
+                continue
+    return totals

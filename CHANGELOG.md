@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.10 · preview
+
+Add verified recording backups, storage reporting and optional Python setup. Use More to save an unencrypted recording ZIP or Diagnostics to check storage. WinGet requires consent when Python is missing.
+
 ## 1.0.0-rc.9 · preview
 
 Add a continuous transcript for long recordings. Search, follow playback and open frames without paging. Select Pages for the existing layout with inline thumbnails.

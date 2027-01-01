@@ -99,3 +99,7 @@ RC7 compared two recordings. Meeting prep now links up to eight, with exact date
 ## 1.0.0-rc.9 compared with 1.0.0-rc.8
 
 Two-hour synthetic fixture, single local runs. RC8 and RC9 reached reader ready in 333 and 279 ms, search took 26 and 15 ms, playback jumps to 3600 and 7100 seconds took 76 and 76 ms versus 44 and 30 ms. First caption update varied from 135 to 145 ms. RC9 creates viewport delegates instead of twelve widget cards. The regression checks both displays, search and seeking.
+
+## 1.0.0-rc.10 compared with 1.0.0-rc.9
+
+RC9 required a preinstalled Python launcher for first setup. Interactive setup now detects the default per-user interpreter and can offer WinGet. The unattended path skips that offer. Tests cover storage categories, a declined backup, a missing frame and a successful archive round trip. Physical Windows installation without Python remains unverified.
