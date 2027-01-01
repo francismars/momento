@@ -21,7 +21,7 @@ class Explore(QDialog):
         layout = QVBoxLayout(self)
         filters = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItems(["Ask memory","Daily digest","Project timeline","Compare last two","Visual history"])
+        self.mode.addItems(["Ask memory","Daily digest","Project timeline","Compare last two","Visual history","Meeting prep","Collections"])
         self.scope=QComboBox()
         self.scope.setAccessibleName("Recordings to search")
         self.scope.addItem("All recordings",None)
@@ -72,6 +72,14 @@ class Explore(QDialog):
         copy = QPushButton("Copy with sources")
         copy.clicked.connect(self.copy)
         footer.addWidget(copy)
+        self.track=QPushButton("Add follow-up")
+        self.track.clicked.connect(self.track_source)
+        self.track.setAutoDefault(False)
+        footer.addWidget(self.track)
+        safe=QPushButton("Review redactions")
+        safe.clicked.connect(lambda:self.copy(redact=True))
+        safe.setAutoDefault(False)
+        footer.addWidget(safe)
         self.open_btn = QPushButton("Open at timestamp")
         self.open_btn.clicked.connect(self.open_item)
         footer.addWidget(self.open_btn)
@@ -115,6 +123,7 @@ class Explore(QDialog):
         self.rows = []
         self.open_btn.setEnabled(False)
         index = self.mode.currentIndex()
+        self.track.setVisible(index in (5,6))
         query=index in (0,4)
         self.scope.setVisible(query)
         self.project.setVisible(not query or self.scope.currentIndex()==0)
@@ -122,7 +131,7 @@ class Explore(QDialog):
         self.day.setVisible(index==1)
         self.question.setVisible(query)
         self.question.setEnabled(query)
-        self.go.setText(["Ask","Refresh digest","Refresh timeline","Compare","Find frames"][index])
+        self.go.setText(["Ask","Refresh digest","Refresh timeline","Compare","Find frames","Prepare","Group highlights"][index])
         self.go.setEnabled(True)
         if not query:
             self.run()
@@ -148,7 +157,9 @@ class Explore(QDialog):
         self.open_btn.setEnabled(False)
         def work():
             try:
-                if index==4:
+                if index in (5,6):
+                    data=memory.briefing(project,index==6,lambda:ticket!=self.ticket)
+                elif index==4:
                     data=memory.visual_search(text,project,folders,lambda:ticket!=self.ticket)
                 elif index==3:
                     data=memory.compare_recent(project)
@@ -201,10 +212,29 @@ class Explore(QDialog):
             self.selection = self.rows[i]
             self.accept()
 
-    def copy(self):
+    def track_source(self):
+        from . import moments
+        i=self.list.currentRow()
+        if not 0<=i<len(self.rows):
+            return
+        row=self.rows[i]
+        if row.get("speaker")=="Open reminder":
+            return
+        due=self.parent()._ask_reminder_due()
+        if due is not None:
+            moments.save_reminder(row["text"],row["title"],row["started"],row["capture_id"],row["start"],due)
+            self.run()
+
+    def copy(self,checked=False,*,redact=False):
         text = self.body.toPlainText()
         for i,r in enumerate(self.rows,1):
             text+=f'\n\n[{i}] {r["title"]} · {r["date"]} · {memory.clock(r["start"])}\n{r["text"]}'
+        if redact:
+            from PySide6.QtWidgets import QInputDialog
+            text,ok=QInputDialog.getMultiLineText(self,"Review before copying",
+                "Check names and private details. Only common emails, links and long numbers are masked.",memory.redact_copy(text))
+            if not ok:
+                return
         self.parent()._copy_text(text)
 
 

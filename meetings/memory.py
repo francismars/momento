@@ -260,3 +260,65 @@ def visual_search(query,project="",folders=None,cancelled=lambda:False):
         results.append(row)
     return (f"Showing {len(results)} of {len(hits)} saved frames. Search uses descriptions and visible text." if hits
             else "No matching frames. Try another term or describe saved screenshots from More."),results
+
+def briefing(project="",collection=False,cancelled=lambda:False):
+    from .moments import load_reminders
+    captures=sorted(recordings(project=project),key=lambda r:str(r[1].get("started",r[2])),reverse=True)
+    reminders=load_reminders()
+    results=[]
+    previous={}
+    changes=[]
+    date_words=re.compile(r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?)\b",re.I)
+    for folder,meta,date in (captures if collection else captures[:8]):
+        if cancelled():
+            return "",[]
+        items=[] if meta.get("notes_stale") else meta.get("highlights") or []
+        if not items:
+            try:
+                items=insights.highlights(load_capture_segments(folder),[])
+            except (OSError,ValueError,TypeError):
+                continue
+        def add(kind,at,text):
+            results.append(source(folder,meta,date,dict(start=at,text=text,speaker=kind,
+                                  capture_id=meta.get("id",""),started=meta.get("started",""))))
+        known=set()
+        for reminder in reminders:
+            if meta.get("id") and reminder.get("capture_id")==meta["id"]:
+                known.add(reminder.get("time",0))
+                if not reminder.get("done"):
+                    add("Open reminder",reminder.get("time",0),reminder["text"])
+        for h in items:
+            kind=h["kind"]
+            if kind not in ("Decision","Action","Finding") or h["time"] in known:
+                continue
+            text=h.get("quote") or h["text"]
+            add(kind,h["time"],text)
+            dates=date_words.findall(text.casefold())
+            if dates and kind in ("Action","Decision"):
+                key=(kind,date_words.sub("",re.sub(r"\s+"," ",text.casefold())).strip())
+                if key in previous:
+                    pair,other,idx=previous[key]
+                    if other!=folder and pair!=dates:
+                        changes.append(f"Check dates in [{idx}] and [{len(results)}].")
+                previous[key]=dates,folder,len(results)
+        if not collection:
+            for note in meta.get("moments",[]):
+                if note.get("kind") in ("personal","note") and note.get("text"):
+                    add("My note",note.get("time",0),note["text"])
+    if collection:
+        results.sort(key=lambda r:r["speaker"])
+        counts=Counter(r["speaker"] for r in results)
+        return "   ·   ".join(f"{n} {kind}" for kind,n in counts.items()) or "No highlights yet.",results
+    summary=[f"Last {min(8,len(captures))} recordings · verify commitments with their sources."]
+    for kind in ("Open reminder","Decision","Action","Finding"):
+        match=next(((i,r) for i,r in enumerate(results,1) if r["speaker"]==kind),None)
+        if match:
+            i,row=match
+            summary.append(f'{kind} [{i}]  {row["text"][:150]}')
+    return "\n".join(summary+changes[:3]),results
+
+
+def redact_copy(text):
+    text=re.sub(r"(?i)\b[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b","[email]",text)
+    text=re.sub(r"(?i)https?://\S+","[link]",text)
+    return re.sub(r"(?<!\w)\+?\d(?:[ ().-]*\d){8,14}(?!\w)","[number]",text)

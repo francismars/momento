@@ -253,6 +253,19 @@ class Desktop(unittest.TestCase):
         self.assertEqual(style_for({"mode":"Interview"}),"Interview highlights")
         self.assertEqual(style_for({"mode":"Interview","summary_style":"Study notes"}),"Study notes")
 
+    def test_preparation_links(self):
+        from meetings import memory
+        for i,day in enumerate(("Monday","Friday")):
+            folder=store.new_meeting_dir(day)
+            store.write_json(folder/"meeting.json",dict(id=day,title=day,started=f"2026-03-0{i+1}",
+                tags=["Launch"],highlights=[dict(time=10,kind="Decision",text=f"We agreed to launch {day}.")]))
+        summary,rows=memory.briefing("Launch")
+        self.assertIn("Check dates",summary)
+        self.assertEqual(rows[0]["capture_id"],"Friday")
+        moments.save_reminder("Check launch","Friday","","Friday",10)
+        self.assertEqual(memory.briefing("Launch")[1][0]["speaker"],"Open reminder")
+        self.assertEqual(memory.redact_copy("a@example.com https://example.com +1 212 555 1234"),"[email] [link] [number]")
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.8 · preview
+
+Build project preparation briefs, connected follow-ups, highlight collections and editable redacted copies.
+
 ## 1.0.0-rc.7 · preview
 
 Use semantic chapter fallback, inline tutorial images and specialized capture summaries.

@@ -91,3 +91,7 @@ RC5 used only the last 70 caption lines for scene context. Timestamp lookup now 
 ## 1.0.0-rc.7 compared with 1.0.0-rc.6
 
 RC6 could retain a generic chapter after a single-section model response. With synthetic orthogonal topic vectors RC7 splits at 60 seconds and leaves the uniform control intact. The optional encoder is bounded to 96 windows. Interview, voice note and screen review defaults respect manual styles.
+
+## 1.0.0-rc.8 compared with 1.0.0-rc.7
+
+RC7 compared two recordings. Meeting prep now links up to eight, with exact date-change cues on otherwise identical wording and explicit reminders. A two-session fixture found divergent launch dates and retained the reminder link. Collections group highlights. Masking is heuristic and requires review.
