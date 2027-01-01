@@ -27,13 +27,14 @@ DEVICE_LABELS = {
 
 DEFAULTS = {
     "source_presets": {},
+    "guide_seen": False,
     "offline": False,
     "dark": False,
     "temporary_audio": False,
     "note_focus": "",
     "shortcuts": ["s", "r", "p", "x"],
     "keep_audio": False,
-    "auto_screenshots": True,
+    "auto_screenshots": False,
     "language": "auto",
     "show_hud": True,
     "live_captions": True,
@@ -45,9 +46,9 @@ DEFAULTS = {
     "summary_style": "Automatic",
     "live_device": "auto",
     "final_device": "auto",
-    "capture_mic": True,
+    "capture_mic": False,
     "capture_app": True,
-    "capture_screen": True,
+    "capture_screen": False,
     "live_ai": True,
     "protect_library": True,
     "persist_vectors": False,
@@ -93,6 +94,7 @@ def _normalize(data: dict) -> dict:
         payload["shortcuts"] = DEFAULTS["shortcuts"]
     for key in (
         "dark",
+        "guide_seen",
         "offline",
         "temporary_audio",
         "keep_audio",

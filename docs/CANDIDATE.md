@@ -9,6 +9,13 @@ Use a disposable test recording. Keep your existing portable directory intact. I
 5. Give two recordings the same project tag. In Ask choose Compare last two and check timestamps. Test a scoped question against a different recording containing similar words.
 6. Restart and check settings, then try offline mode. Report the build, Windows version, audio device type and reproducible steps. Keep private captures out of reports.
 
+## RC11 walkthrough
+
+1. Open Guide. Switch between all five goals. Check the suggested sources before proceeding. No choice starts recording. Saved sources take priority.
+2. Select Speech or AI notes. Change a setting and save. Check the updated state on return. Check local AI looks for the notes model without sending a recording.
+3. Review setup. Confirm that disabling Window disables automatic images and live screen context. Check the summary, then open What will be used? for speaker and privacy settings.
+4. During a consented test open What’s in use? Pause with the panel open. It should report the pause and stay out of the way of Stop. Return to Guide through the top navigation.
+
 ## RC10 walkthrough
 
 - In Settings → Captions & speakers, try a custom vocabulary term. Review uncertain voices after saving and compare against known speakers.

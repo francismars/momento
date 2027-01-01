@@ -59,10 +59,10 @@ from meetings.screen import preview_window
 from meetings.windows import WindowInfo, list_windows, restore_window
 
 MODES = [
-    ("Meeting", "Team calls • Capture both sides and track decisions and next steps."),
+    ("Meeting", "Team calls • Use Microphone and App audio to hear both sides."),
     ("Interview", "Questions and answers • Use for interviews and guest conversations."),
-    ("Lecture", "Videos, classes and webinars • Follow the presenter and save slide changes. For YouTube, switch off your mic."),
-    ("Voice note", "Microphone only, no window needed"),
+    ("Lecture", "Videos and classes • Enable Window and Auto screenshots to keep slides."),
+    ("Voice note", "For spoken ideas • Only Microphone is needed."),
     ("Screen review", "Demos and walkthroughs • Check the window more often for visual changes."),
 ]
 
@@ -273,6 +273,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.pages.addWidget(self._settings_page())
         self.pages.addWidget(QWidget())  # Reserved page index for legacy links.
         self.pages.addWidget(self._tasks_page())
+        from .guidance import Guide
+        self.guide=Guide(self)
+        self.pages.addWidget(self.guide)
+        self._return_to_guide=False
         self.bridge.reader_ready.connect(self._reader_ready)
         self.bridge.export_done.connect(self._export_done)
         self.bridge.windows_ready.connect(self._windows_ready)
@@ -338,9 +342,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._live_preview_generation = -1
         self._set_recording_ui(False)
         self._adapt_layout()
-        self.refresh_windows()
         self.set_status("Ready")
         self._show_page(1)
+        if not self.settings["guide_seen"]:
+            self._show_page(5)
         self._expiry=expiry if expiry is not None else {}
         self._schedule_expiry(trash_only=expiry is not None)
         QTimer.singleShot(800, self._warmup_speech)
@@ -429,16 +434,16 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         source_card.setObjectName("card")
         source_layout = QVBoxLayout(source_card)
         source_layout.setContentsMargins(14, 12, 14, 12)
-        source_title = QLabel("Sources")
+        source_title = QLabel("What to record")
         source_title.setObjectName("cardTitle")
-        source_help = QLabel("Turn sources on or off before you start. App audio and screen need a window.")
+        source_help = QLabel()
         source_help.setObjectName("muted")
         source_help.setWordWrap(True)
         source_row = FlowLayout(spacing=8)
         self.source_mic = QPushButton("Microphone")
         self.source_app = QPushButton("App audio")
-        self.source_screen = QPushButton("Screen")
-        self.source_shots = QPushButton("Screenshots")
+        self.source_screen = QPushButton("Window")
+        self.source_shots = QPushButton("Auto screenshots")
         for button, key in (
             (self.source_mic, "capture_mic"),
             (self.source_app, "capture_app"),
@@ -457,8 +462,11 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.preflight_display = QLabel("")
         self.preflight_display.setWordWrap(True)
         self.preflight_display.hide()
+        source_layout.addWidget(source_title)
         source_layout.addLayout(source_row)
-        self.screen_context = QCheckBox("Use the screen in live answers · local AI")
+        source_help.setText("App audio can include other tabs. Window enables preview and manual shots. Enable Auto screenshots to save scene changes.")
+        source_layout.addWidget(source_help)
+        self.screen_context = QCheckBox("Let local AI read this window for live answers · this recording only")
         source_layout.addWidget(self.screen_context)
         source_layout.addWidget(self.preflight_display)
         self.source_card=source_card
@@ -468,18 +476,15 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         plan = QVBoxLayout(self.plan_card)
         plan.setContentsMargins(14, 10, 14, 10)
         plan.setSpacing(4)
-        plan_title = QLabel("This capture")
-        plan_title.setObjectName("cardTitle")
         self.capture_summary = QLabel("")
         self.capture_summary.setObjectName("summary")
         self.capture_summary.setWordWrap(True)
         self.plan_detail = QLabel("")
         self.plan_detail.setObjectName("muted")
         self.plan_detail.setWordWrap(True)
-        plan.addWidget(plan_title)
         plan.addWidget(self.capture_summary)
         plan.addWidget(self.plan_detail)
-        self.plan_card.hide()
+        self.capture_summary.setTextFormat(Qt.PlainText)
 
         form = QHBoxLayout()
         self.title_edit = QLineEdit()
@@ -545,6 +550,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         preview_layout.addWidget(self.preview_target)
         preview_layout.addWidget(self.preview_image, 1)
         preview_layout.addWidget(self.preview_note)
+        self.setup_preview_card=preview_card
         self.setup_splitter.addWidget(preview_card)
         self.setup_splitter.setStretchFactor(0, 2)
         self.setup_splitter.setStretchFactor(1, 3)
@@ -627,8 +633,14 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             widget.toggled.connect(self._save_capture_options)
         self.capture_language.currentIndexChanged.connect(self._save_capture_options)
 
+        self.setup_scroll=scroll
+        self.screen_context.toggled.connect(self._refresh_capture_summary)
+        self.source_screen.toggled.connect(lambda _: self._refresh_setup_preview())
+        self.plan_button=control("What will be used?",self._usage_details)
+        header.addWidget(self.plan_button)
         scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
+        outer.addWidget(scroll,1)
+        outer.addWidget(self.plan_card)
         self.start_btn = QPushButton("Start capture")
         self.start_btn.setObjectName("primary")
         self.start_btn.clicked.connect(self.start_recording)
@@ -649,6 +661,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.record_banner = QLabel("Recording")
         self.record_banner.setObjectName("recordPill")
         pill_row.addWidget(self.record_banner)
+        pill_row.addWidget(control("What’s in use?",self._usage_details))
         self.health_label = QLabel()
         self.health_label.setWordWrap(True)
         pill_row.addWidget(self.health_label,1)
@@ -970,7 +983,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.empty_help.setObjectName("muted")
         self.empty_help.setWordWrap(True)
         empty.addWidget(self.empty_help,alignment=Qt.AlignCenter)
-        self.empty_start=control("New recording",lambda:self._show_page(0),"primary")
+        self.empty_start=control("Choose what to record",lambda:self._show_page(5),"primary")
         empty.addWidget(self.empty_start,alignment=Qt.AlignCenter)
         empty.addStretch()
         layout.addWidget(self.empty_library,1)
@@ -1217,7 +1230,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
 
         notes = self._step_card(
             "7. Notes",
-            "Uses local qwen3.5:9b. If that fails, Momento saves simple notes.",
+            "AI notes require Ollama with qwen3.5:9b on this PC. Start Ollama and run ollama pull qwen3.5:9b in a terminal to download it. Test notes sends a sample. Basic notes work without it.",
             "notes",
             "Test notes",
             self._test_notes,
@@ -1245,7 +1258,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         after_layout.setContentsMargins(16, 14, 16, 14)
         after_title = QLabel("Privacy and shortcuts")
         after_title.setObjectName("cardTitle")
-        after_help = QLabel("With replay off, temporary audio is removed even if transcription fails. Saved text is protected with your Windows account.")
+        after_help = QLabel("Choose how long to keep audio. Windows account protection applies to saved text and images. Replay audio and exported files stay unprotected.")
         after_help.setObjectName("muted")
         self._wrap_label(after_help)
         self.keep_audio = QCheckBox("Keep a compressed audio copy after notes are written")
@@ -1302,6 +1315,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
 
         actions = QHBoxLayout()
         save = QPushButton("Save settings")
+        self.save_preferences=save
         save.setObjectName("primary")
         save.clicked.connect(self._save_settings)
         test_all = QPushButton("Test all steps")
@@ -1376,6 +1390,14 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self._cancel_reader()
         if index != 1 and self._audio_player:
             self._audio_player.stop()
+        if self.pages.currentIndex()==5 and index!=5 and not self.settings["guide_seen"]:
+            self.settings["guide_seen"]=True
+            save_settings(self.settings)
+        if index!=2:
+            self._return_to_guide=False
+            self.save_preferences.setText('Save settings')
+        if index==5:
+            self.guide.refresh()
         self.pages.setCurrentIndex(index)
         for i, button in enumerate(self.navigation):
             button.setChecked(i == index)
@@ -1391,6 +1413,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._remember_sources()
         self.mode = name
         self.mode_select.setCurrentText(name)
+        self.setup_scroll.verticalScrollBar().setValue(0)
         if name == "Auto":
             self.mode_hint.setText("Match the window to a recording style. Your sources stay unchanged.")
             self._refresh_capture_summary()
@@ -1399,7 +1422,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.mode_hint.setText(hint)
         for button in (self.source_mic, self.source_app, self.source_screen, self.source_shots):
             button.blockSignals(True)
-        defaults = [True, False, False, False] if name == "Voice note" else [True, True, True, True]
+        from .guidance import GOALS
+        defaults=next(goal[2] for goal in GOALS if goal[1]==name)
         values = self.settings["source_presets"].get(name, defaults)
         for widget, enabled in zip((self.source_mic, self.source_app, self.source_screen, self.source_shots), values):
             widget.setChecked(bool(enabled))
@@ -1437,6 +1461,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
 
     def refresh_windows(self) -> None:
         if self.session or not hasattr(self, "window_list") or (hasattr(self, "pages") and self.pages.currentIndex() not in (0, 2)):
+            return
+        if self.pages.currentIndex()==0 and not self._needs_window():
             return
         if self._windows_pending or self.isMinimized():
             return
@@ -1752,15 +1778,10 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         capture_mic=options["capture_mic"]
         use_context=options["screen_context"]
         mode=options["mode"]
-        source_bits = []
-        if capture_mic:
-            source_bits.append("Microphone")
-        if capture_app:
-            source_bits.append("App audio")
-        if capture_screen:
-            source_bits.append("Screen")
         target = window.label if window else "No window"
-        self.record_target.setText(f"{mode} · {target} · {' + '.join(source_bits)}")
+        self.record_target.setTextFormat(Qt.PlainText)
+        from .guidance import sources
+        self.record_target.setText(f"{mode} · {target} · "+sources([capture_mic,capture_app,capture_screen,options["auto_screenshots"]]))
         self._set_recording_ui(True)
         self.screen_context.setChecked(False)
         self.match_voices.setChecked(False)
@@ -2066,6 +2087,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
     def stop_recording(self) -> None:
         if not self.session or self._busy:
             return
+        if getattr(self,"activity_panel",None):
+            self.activity_panel.close()
         self.session.request_stop()
         self.context_body.clear()
         self.live_reply.clear()
@@ -2498,6 +2521,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         if previous_live != self.settings["live_device"]:
             self._warmup_speech()
         self.set_status("Settings saved.")
+        if self._return_to_guide:
+            self._show_page(5)
 
     def _selected_library_folder(self) -> Path | None:
         item = self.library_list.currentItem()
@@ -3574,8 +3599,22 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self.screen_context.setChecked(False)
         self.preflight_display.hide()
         if hasattr(self, "setup_splitter"):
+            self.setup_preview_card.setVisible(self.source_screen.isChecked())
             self.setup_splitter.setVisible(need_window)
             self.setup_splitter.setMaximumHeight(16777215 if need_window else 0)
+
+    def _usage_details(self):
+        from .guidance import details, show_activity
+        if self.session:
+            show_activity(self)
+            return
+        options=dict(self.settings)
+        options.update(screen_context=self.screen_context.isChecked(),
+            rewind=self.rewind.currentData(), temporary_audio=options["temporary_audio"] and not options["keep_audio"],
+            expected_speakers=self.speaker_limit.currentData(),
+            match_voices=self.source_app.isChecked() and options["speaker_labels"] and
+            self.match_voices.isChecked() and self.speaker_limit.currentData()!=1)
+        QMessageBox.information(self,"Before you record",details(options))
 
     def _refresh_capture_summary(self) -> None:
         if not hasattr(self, "capture_summary") or not hasattr(self, "window_list"):
@@ -3586,34 +3625,29 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             bits.append("Microphone")
         if self.settings.get("capture_app", True):
             bits.append("App audio")
-        audio = " + ".join(bits) if bits else "No audio selected"
-        if self._needs_window():
-            target = window.label if window else "No window selected"
-        else:
-            target = "No window needed"
-        if self.settings.get("capture_screen", True) and self.settings.get("auto_screenshots"):
-            shots = "Screen and screenshots"
-        elif self.settings.get("capture_screen", True):
-            shots = "Screen preview, bookmarks only"
-        else:
-            shots = "Screen off"
         privacy = "Keep replay audio" if self.settings["keep_audio"] else "24-hour recovery" if self.settings["temporary_audio"] else "Delete audio after processing"
-        live = "Captions off" if not self.settings.get("live_captions", True) else f"Captions on {self.speech_device}"
-        speakers = "Speakers on" if self.settings.get("speaker_labels", True) else "Speakers off"
+        live = "Captions off" if not self.settings.get("live_captions", True) else "Live captions on"
         mode = self._active_mode()
         if self.mode == "Auto":
             self.mode_hint.setText(f"Auto selected {mode}. Sources stay as shown. Choose a preset to override.")
-        self.capture_summary.setText(f"{mode}  ·  {target}")
-        self.banner.setText(privacy)
-        self.banner.setToolTip(f"{audio} · {shots} · {privacy}")
-        if self.banner.text() in ("Ready", "Choose a window", "Choose audio"):
-            self.banner.setText("Choose audio" if not bits else "Choose a window" if self._needs_window() and not window else "Ready")
+        from .guidance import sources
+        self.capture_summary.setText(sources([b.isChecked() for b in (self.source_mic,self.source_app,self.source_screen,self.source_shots)]))
+        self.banner.setText("Select audio" if not bits else "Select a window" if self._needs_window() and not window else "Ready to review")
         if hasattr(self, "start_btn") and not self.session and not self._busy:
             available = bool(bits) and (not self._needs_window() or window is not None)
             self.start_btn.setEnabled(available)
             self.start_btn.setText("Start capture" if available else "Choose a window" if bits else "Select an audio source")
         if hasattr(self, "plan_detail"):
-            self.plan_detail.setText(f"{audio}  ·  {live}  ·  {speakers}  ·  {shots}  ·  {privacy}")
+            ai=[]
+            if self.settings["live_captions"] and self.capture_ai.isChecked():
+                ai.append("live summaries")
+            if self.screen_context.isChecked() and self.source_screen.isChecked():
+                ai.append("screen context")
+            if self.settings["write_notes"]:
+                ai.append("notes")
+            if self.settings["describe_images"] and self.source_screen.isChecked():
+                ai.append("image descriptions")
+            self.plan_detail.setText("  ·  ".join([privacy,live,"AI requested for "+", ".join(ai) if ai else "Automatic AI off"]))
 
     def _selected_window(self) -> WindowInfo | None:
         selected = self.window_list.selectedItems()
@@ -3671,7 +3705,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         if not self.settings.get("capture_screen", True):
             self.preview_target.setText("Screen capture is off.")
             self._set_preview_label(self.preview_image, None, "No window preview", "_setup_preview_pix")
-            self.preview_note.setText("Turn Screen on to preview and save frames.")
+            self.preview_note.setText("Turn on Window to preview and save frames.")
             return
         window = self._selected_window()
         if window is None:

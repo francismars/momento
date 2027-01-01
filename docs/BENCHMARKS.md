@@ -103,3 +103,7 @@ Two-hour synthetic fixture, single local runs. RC8 and RC9 reached reader ready 
 ## 1.0.0-rc.10 compared with 1.0.0-rc.9
 
 RC9 required a preinstalled Python launcher for first setup. Interactive setup now detects the default per-user interpreter and can offer WinGet. The unattended path skips that offer. Tests cover storage categories, a declined backup, a missing frame and a successful archive round trip. Physical Windows installation without Python remains unverified.
+
+## 1.0.0-rc.11 compared with 1.0.0-rc.10
+
+RC10 opened Library and hid the capture plan. RC11 starts with a guide, shows the plan before recording and reads session settings during recording. Offscreen tests at 780 × 560 and 1200 × 820 check five goal choices, saved preferences, screen dependencies, settings navigation, model detection and a nonmodal activity panel. Tests mock sources and model status. First-time user comprehension still needs a usability trial.

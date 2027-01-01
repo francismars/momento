@@ -27,6 +27,77 @@ class DesktopUI(unittest.TestCase):
         self.w.show()
         self.addCleanup(self.w.deleteLater)
 
+    def test_first_run_preview_and_return(self):
+        w=self.w
+        self.assertEqual(w.pages.currentWidget(),w.guide)
+        self.assertFalse(w.source_mic.isChecked() or w.source_screen.isChecked())
+        for size in ((780,560),(1200,820)):
+            w.resize(*size)
+            for i in range(5):
+                w.guide.goals.button(i).click()
+                self.app.processEvents()
+                self.assertEqual(w.guide.horizontalScrollBar().maximum(),0)
+                self.assertIsNone(w.session)
+                self.assertFalse(w.source_mic.isChecked() or w.source_screen.isChecked())
+        w.guide.review.click()
+        self.assertEqual(w.mode,"Voice note")
+        self.assertFalse(w._needs_window())
+        self.assertTrue(w.plan_card.isVisible())
+        self.assertIn("Mic on",w.capture_summary.text())
+        self.assertTrue(settings.load_settings()["guide_seen"])
+        w.nav_guide.click()
+        w.guide.configure(3)
+        self.assertEqual(w.settings_group.currentIndex(),3)
+        self.assertTrue(w.write_notes.isVisible())
+        w.write_notes.setChecked(False)
+        w.save_preferences.click()
+        self.assertEqual(w.pages.currentWidget(),w.guide)
+        self.assertIn("Notes after Stop off",w.guide.links[2].text())
+
+    def test_guide_sources_and_session_snapshot(self):
+        from unittest.mock import Mock
+        w=self.w
+        for i,expected in enumerate(((0,1,0,0),(1,1,0,0),(0,1,0,0),(0,1,1,1),(1,0,0,0))):
+            w.nav_guide.click()
+            w.guide.goals.button(i).click()
+            w.guide.review.click()
+            self.assertEqual(tuple(b.isChecked() for b in (w.source_mic,w.source_app,w.source_screen,w.source_shots)),expected)
+            self.assertIsNone(w.session)
+        w._set_mode("Screen review")
+        w.screen_context.setChecked(True)
+        self.assertIn("screen context",w.plan_detail.text())
+        w.source_screen.setChecked(False)
+        self.assertNotIn("screen context",w.plan_detail.text())
+        w.nav_guide.click()
+        w.guide.goals.button(3).click()
+        self.assertIn("Window off",w.guide.inputs.text())
+        w.guide.review.click()
+        self.assertFalse(w.source_screen.isChecked())
+        session=Mock(options=dict(capture_screen=True,screen_context=True,capture_mic=True,keep_audio=True),paused=True)
+        with patch.object(w,"session",session),patch("meetings.inference.snapshot",
+                return_value=dict(speech=1,task="Live question",elapsed=2)):
+            w._usage_details()
+            self.assertFalse(w.activity_panel.isModal())
+            text=" ".join(item.text() for item in w.activity_panel.findChildren(m.QLabel))
+            self.assertIn("Live question",text)
+            self.assertIn("Transcribing",text)
+            w.activity_panel.close()
+            self.assertIsNone(w.activity_panel)
+            for part in ("Paused","Live screen context  ·  On","Keep replay audio","Mic on"):
+                self.assertIn(part,text)
+
+    def test_guide_local_model_check(self):
+        guide=self.w.guide
+        for ready,expected in ((False,"Basic notes"),(True,"Test notes")):
+            with patch("meetings.notes.ollama_status",return_value=(ready,"")):
+                guide.check_model.click()
+                for _ in range(100):
+                    self.app.processEvents()
+                    if guide.check_model.isEnabled():
+                        break
+                    time.sleep(.01)
+                self.assertIn(expected,guide.model_status.text())
+
     def test_auto_and_context_preserve_privacy(self):
         from unittest.mock import Mock
         w=self.w
@@ -116,7 +187,7 @@ class DesktopUI(unittest.TestCase):
                          moments=[dict(time=14,kind="note",text="Check draft")]))
         store.write_json(f/"transcript.json",[dict(start=12,end=16,speaker="Lee",text="Check the draft.")])
         w.resize(780,560)
-        w.refresh_library()
+        w.nav_library.click()
         for _ in range(100):
             self.app.processEvents()
             if w.library_list.count():

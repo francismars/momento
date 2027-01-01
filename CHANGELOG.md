@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.11 · preview
+
+Guide first launch by goal and show recording permissions and processing activity. Preview five setups, configure defaults, check local AI and see which sources are selected. New profiles start with app audio only. Existing saved presets take priority.
+
 ## 1.0.0-rc.10 · preview
 
 Add verified recording backups, storage reporting and optional Python setup. Use More to save an unencrypted recording ZIP or Diagnostics to check storage. WinGet requires consent when Python is missing.

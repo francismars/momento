@@ -43,6 +43,8 @@ def theme(dark=False):
     QPushButton#danger:hover {background:#992828;}
     QPushButton#source,QPushButton#chip {background:BG;border:1px solid EDGE;}
     QPushButton#source:checked,QPushButton#chip:checked,QPushButton#nav:checked {background:TINT;color:ACCENT;font-weight:600;}
+    QPushButton#goal {text-align:left;padding:11px 14px;}
+    QPushButton#goal:checked {background:TINT;color:ACCENT;border:1px solid ACCENT;font-weight:600;}
     QPushButton#source:checked {border:1px solid ACCENT;}
     QPushButton:disabled,QPushButton#primary:disabled,QPushButton#danger:disabled,QComboBox:disabled {background:SOFT;color:MUTED;border:1px solid EDGE;}
     QPushButton:focus,QToolButton:focus,QComboBox:focus,QLineEdit:focus,QTextEdit:focus,QListWidget:focus {border:1px solid ACCENT;}
@@ -131,8 +133,9 @@ class Shell:
         self.nav_ask=button("Ask",self._ask_context,"nav")
         self.nav_tasks=button("Follow-ups",lambda:self._show_page(4),"nav")
         self.nav_settings=button("Settings",lambda:self._show_page(2),"nav")
-        self.navigation=[self.nav_capture,self.nav_library,self.nav_settings,self.nav_ask,self.nav_tasks]
-        for control in (self.nav_library,self.nav_ask,self.nav_tasks,self.nav_settings):
+        self.nav_guide=button("Guide",lambda:self._show_page(5),"nav")
+        self.navigation=[self.nav_capture,self.nav_library,self.nav_settings,self.nav_ask,self.nav_tasks,self.nav_guide]
+        for control in (self.nav_library,self.nav_ask,self.nav_tasks,self.nav_settings,self.nav_guide):
             control.setCheckable(control!=self.nav_ask)
             row.addWidget(control)
         row.addStretch()

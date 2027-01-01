@@ -1,4 +1,4 @@
-# Momento Desktop 1.0.0-rc.10
+# Momento Desktop 1.0.0-rc.11
 
 **Find what was said, what was on screen and what you wrote down.**
 
@@ -14,11 +14,19 @@ Start with a short recording you control. Get consent first. Review names, numbe
 
 [Try the latest changes](docs/CANDIDATE.md) · [Privacy](docs/PRIVACY.md) · [Models](docs/AI-MODELS.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](docs/ROADMAP.md) · [History](docs/HISTORY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-## Try the 1.0.0-rc.10 build
+## Try the 1.0.0-rc.11 build
 
-The app opens in **Library**. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
+The first launch after this update opens **Guide**. Choose a goal and select **Review recording setup**, or jump to **Library**. You can reopen **Guide** from the top bar. Future launches open **Library** once you leave the guide. Ctrl+L returns to the list, Ctrl+F finds text, Ctrl+K opens Ask and Ctrl+N opens recording setup. Choose **Settings → Privacy & appearance** for dark mode and save the change.
 
-1. Choose **+ Record**. **Auto** is selected by default. The selected window title, application and audio sources suggest a preset. Auto preserves your current source switches. Confirm them before recording. Use a manual preset to override the suggestion.
+### Your first minute
+
+Try **Guide → Video or class** with a video you control. The suggested setup uses app audio alone. Review your saved choices if they differ. Select the player window and use **Test levels** to sample sound for 2.5 seconds. Check **What will be used?** before Start. For slides, enable **Window** and **Auto screenshots**. Live screen context is a separate choice for each recording.
+
+During recording open **What’s in use?** to see enabled sources, retention and current processing. You can still pause or stop. Try **Ask** to catch up. After saving, return to **Library** and use **Ask** to find that idea again. For optional AI, select **Check local AI** in Guide to check for the notes model, then **AI notes → Test notes** to try generation.
+
+### More controls
+
+1. **+ Record** goes directly to setup. **Auto** is selected by default on startup. The selected window title, application and audio sources suggest a preset. Auto preserves your current source switches. Confirm them before recording. Use a manual preset to override the suggestion.
 2. In **Capture options**, set the maximum expected app speakers from one to eight or leave detection automatic. Microphone speech is separate. Add a project tag to group sessions.
 3. Select **Correct speaker** during capture to rename or merge a live label. This changes every occurrence of that label. After decoding, Momento matches corrected voices by timestamp. Review short and overlapping turns under **Edit speakers**. Use **Remember voice** separately for future sessions with consent.
 4. Watch the recording health message for quiet input, stalled captions or high volume. **Draft** indicates a pending second pass. **Check wording** marks retained wording when the second pass was empty or a revision failed the safeguards. These are review hints without probability estimates.

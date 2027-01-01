@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 MODULES = """__init__ __main__ app audio benchmark brand catalog checks edits export history
 intelligence live_mind modes moments notes ocr prepare screen session settings speakers store
-updates design companion explore memory inference semantic captions context vault vad insights profiles review voices enrich thumbs timeline transcribe windows workspace""".split()
+updates design guidance companion explore memory inference semantic captions context vault vad insights profiles review voices enrich thumbs timeline transcribe windows workspace""".split()
 FILES = ["Start-Momento.cmd", "docs/media/review-rc.png", "docs/CANDIDATE.md", "meetings/Reader.qml", "meetings/SignalStrip.qml", "docs/media/captions-06.png", "docs/media/library-06.png", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
          "docs/ARCHITECTURE.md", "docs/BENCHMARKS.md", "docs/PRIVACY.md", "docs/DEVELOPMENT.md",
          "docs/RELEASING.md", "docs/ROADMAP.md", "docs/HISTORY.md", "docs/AI-MODELS.md", "LICENSE", "NOTICE.md", "Momento-Meetings.cmd", "Setup-Desktop.cmd", "README.md", "requirements-meetings.txt",
