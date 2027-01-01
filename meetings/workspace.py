@@ -193,6 +193,7 @@ class Workspace:
         threading.Thread(target=run, daemon=True).start()
 
     def _failed_job(self, reason):
+        self.batch_cancel=None
         self._busy = self._library_retranscribe = False
         if self.session and self.session.folder:
             self._schedule_expiry(self.session.folder)
@@ -438,9 +439,33 @@ class Workspace:
         if not filename and QMessageBox.question(self, "Describe screenshots",
                 f"Analyze {count} screenshots with local Ollama? This may take several minutes.") != QMessageBox.Yes:
             return
+        cancel=self.batch_cancel=threading.Event()
+        self.stop_batch.setEnabled(True)
+        self.batch_status="Preparing images"
         def generate():
-            from .enrich import describe_batch
-            describe_batch(folder, shots, count)
+            from .enrich import describe
+            completed=0
+            error=None
+            for shot in shots:
+                if cancel.is_set():
+                    break
+                if not shot.get("file") or shot.get("blank") or shot.get("description"):
+                    continue
+                self.bridge.status.emit(f"Describing image {completed+1} of {count} · Stop in Settings → Diagnostics")
+                try:
+                    shot["description"]=describe(folder,shot)
+                    completed+=1
+                except Exception as exc:
+                    error=exc
+                    break
+            self.batch_status=f"Images completed · {completed} of {count}"
+            if completed<count:
+                self.batch_status+=". Run Describe screenshots again to resume."
+            if not completed:
+                if error:
+                    raise error
+                self.bridge.finished.emit(str(folder))
+                return
             latest = store.read_json(path)
             captions = {s["file"]: s["description"] for s in shots if s.get("description")}
             for item in latest.get("screenshots", []):
@@ -448,6 +473,8 @@ class Workspace:
                     item["description"] = captions[item["file"]]
             history.checkpoint(folder)
             store.write_json(path, latest)
+            if error:
+                self.bridge.status.emit(self.batch_status)
             self.bridge.finished.emit(str(folder))
         self.set_status("Describing screenshots locally…")
         self._run_job(generate)

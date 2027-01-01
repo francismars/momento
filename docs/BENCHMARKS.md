@@ -79,3 +79,7 @@ A separate synthetic startup check with 120 protected records reduced recovery p
 ## 1.0.0-rc.4 compared with 1.0.0-rc.3
 
 RC3 used only forward cluster assignments. The new synthetic test reassigns an early mislabel, preserves a clear match and flags a mixed segment. Run quality_eval.py on Windows for a local SAPI trial. Small and Medium both made 0 errors on 22 synthetic words, taking 4.59 and 17.58 seconds including setup on this PC. No real-world accuracy gain is claimed.
+
+## 1.0.0-rc.5 compared with 1.0.0-rc.4
+
+RC4 allowed 75 seconds for passive vision reads. RC5 limits these reads to 18 seconds and delays passive requests after errors or slow calls. A simulated failure deferred the next passive request while an interactive request could run. Manual batch interruption is cooperative between frames. These are client timeouts, not guarantees of server cancellation.

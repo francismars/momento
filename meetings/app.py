@@ -1101,6 +1101,19 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         bench_row.addWidget(self.benchmark_btn)
         bench_row.addWidget(self.apply_benchmark_btn)
         bench_row.addStretch(1)
+        self.batch_cancel=None
+        self.batch_status=""
+        self.job_status=QLabel()
+        self.job_status.setWordWrap(True)
+        self.job_status.setTextFormat(Qt.PlainText)
+        self.job_timer=QTimer(self)
+        self.job_timer.timeout.connect(self._display_jobs)
+        self.job_timer.start(1000)
+        hardware_layout.addWidget(QLabel("Processing center"))
+        hardware_layout.addWidget(self.job_status)
+        self.stop_batch=control("Stop after current frame",self._stop_batch)
+        self.stop_batch.hide()
+        hardware_layout.addWidget(self.stop_batch)
         hardware_layout.addWidget(hardware_title)
         hardware_layout.addWidget(hardware_help)
         hardware_layout.addLayout(bench_row)
@@ -2254,7 +2267,35 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.hud.close()
         event.accept()
 
+    def _stop_batch(self):
+        if self.batch_cancel:
+            self.batch_cancel.set()
+            self.stop_batch.setEnabled(False)
+            self.statusBar().showMessage("Finishing the current frame and keeping completed descriptions.",5000)
+
+    def _display_jobs(self):
+        if not self.job_status.isVisible():
+            return
+        from .inference import snapshot
+        stats=snapshot()
+        status=stats["task"] or "Idle"
+        if stats["task"]:
+            status+=f" · {stats['elapsed']:.0f}s"
+        lines=[f"Speech decoders active · {stats['speech']}     Local AI · {status}",
+               f"Last request · {stats['last']:.1f}s     Background requests deferred · {stats['skipped']}"]
+        if stats["delay"]:
+            lines.append(f"Passive analysis cooling down for {stats['delay']:.0f}s. Questions still work.")
+        if self._exporting:
+            lines.append("Export in progress")
+        if self._busy:
+            lines.append(self.side_status.toolTip())
+        if self.batch_status:
+            lines.append(self.batch_status)
+        self.job_status.setText("\n".join(lines))
+        self.stop_batch.setVisible(self.batch_cancel is not None)
+
     def _on_finished(self, folder: str) -> None:
+        self.batch_cancel=None
         self.save_timer.stop()
         self.nav_capture.setText("+ Record")
         browsing=bool(self.session and self.pages.currentIndex()!=0)

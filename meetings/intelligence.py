@@ -21,7 +21,7 @@ def _request(prompt):
                 options=dict(temperature=0, num_predict=1200))
     request = urllib.request.Request(OLLAMA_URL, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-    with inference.slot(), urllib.request.urlopen(request, timeout=120) as response:
+    with inference.slot(), urllib.request.urlopen(request, timeout=30 if inference.live_request() else 120) as response:
         payload = json.load(response)
     if payload.get("done_reason") == "length":
         raise ValueError("Incomplete AI result.")

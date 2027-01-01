@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.5 · preview
+
+Add processing diagnostics, adaptive AI backoff and resumable image batches.
+
 ## 1.0.0-rc.4 · preview
 
 Recheck uncertain speaker assignments using final clusters. Flag mixed voices and support encrypted, explicit dictionary substitutions while retaining original wording.

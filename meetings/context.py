@@ -120,7 +120,7 @@ class ScreenContext:
             if epoch != self.epoch or session.paused or not session.running:
                 return
             result = enrich.generate(RULES+"Describe the main visible change, slide, chart or action in one concise sentence. "
-                "Use only the image.",dict(description=enrich.STRING),[pixels],timeout=75,background=True)
+                "Use only the image.",dict(description=enrich.STRING),[pixels],timeout=18,background=True)
             description = " ".join(result["description"].split())[:300]
             status = "Watching for changes"
         except Exception:

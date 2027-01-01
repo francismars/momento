@@ -53,10 +53,10 @@ internal static class DesktopSetup
         try {
             if (verify) return Run(null, true);
             string baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Momento");
-            string root = Path.Combine(baseDir, "versions", "1.0.0-rc.4-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            string root = Path.Combine(baseDir, "versions", "1.0.0-rc.5-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             if (MessageBox.Show("Install Momento for this account? Requires Python 3.13 x64. Setup downloads packages, FFmpeg, two Whisper models and a WeSpeaker voice model. Existing portable captures stay in their original folder.\n\n" + root, "Momento Desktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return 0;
             Directory.CreateDirectory(root);
-            File.WriteAllText(Path.Combine(root, "installed.flag"), "1.0.0-rc.4");
+            File.WriteAllText(Path.Combine(root, "installed.flag"), "1.0.0-rc.5");
             return Run(root, false);
         } catch (Exception ex) {
             if (!verify) MessageBox.Show(ex.Message, "Momento setup");

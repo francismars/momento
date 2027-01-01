@@ -219,6 +219,18 @@ class Desktop(unittest.TestCase):
         with self.assertRaises(ValueError):
             captions.vocabulary("invalid")
 
+    def test_passive_backoff(self):
+        from meetings import inference
+        with patch.object(inference,"_cooldown",0):
+            with self.assertRaises(ValueError),inference.slot(background=True):
+                self.assertEqual(inference.snapshot()["task"],"Passive analysis")
+                raise ValueError()
+            with self.assertRaises(TimeoutError),inference.slot(background=True):
+                pass
+            with inference.interactive(),inference.slot():
+                self.assertEqual(inference.snapshot()["task"],"Live question")
+            self.assertFalse(inference.snapshot()["task"])
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")
