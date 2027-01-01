@@ -2631,6 +2631,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self._library_shots = view["shots"]
         self._library_view = view
         self._thumb_labels = {}
+        self.guide_images={}
         self._thumb_token += 1
         token = self._thumb_token
         self._clear_library_view()
@@ -3067,7 +3068,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             self.rail_image.setPixmap(pix.scaled(self.rail_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
         if source in self.strip_icons:
             self.strip_icons[source].setIcon(QIcon(pix))
-        for label in self._thumb_labels.get(source, []):
+        for label in self._thumb_labels.get(source, [])+self.guide_images.get(source,[]):
             label.setText("")
             label.setPixmap(pix.scaled(label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 

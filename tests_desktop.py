@@ -242,6 +242,17 @@ class Desktop(unittest.TestCase):
             self.assertFalse(memory.visual_search("Orchard",folders=set())[1])
             self.assertEqual(len(memory.visual_search("")[1]),2)
 
+    def test_sustained_topic_change(self):
+        from meetings.enrich import semantic_chapters
+        from meetings.insights import style_for
+        rows=[dict(start=i*15,text="Pricing" if i<4 else "Accessibility") for i in range(8)]
+        a,b=np.eye(2)
+        topics=semantic_chapters(rows,lambda t:a if "Pricing" in t else b)
+        self.assertEqual([r["start"] for r in topics],[0,60])
+        self.assertFalse(semantic_chapters(rows,lambda t:a))
+        self.assertEqual(style_for({"mode":"Interview"}),"Interview highlights")
+        self.assertEqual(style_for({"mode":"Interview","summary_style":"Study notes"}),"Study notes")
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

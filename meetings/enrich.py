@@ -45,6 +45,7 @@ def outline(meta, rows):
         meta["title"] = clean_title(meta["title"])
     if not meta.get("write_notes", True):
         return
+    meta.pop("outline_error",None)
     chapter = dict(type="object", required=["row", "title", "summary"],
                    properties=dict(row=dict(type="integer"), title=STRING, summary=STRING))
     count = min(140, len(rows))
@@ -104,6 +105,14 @@ def outline(meta, rows):
             mind["topics"] = chapters
     except Exception as exc:
         meta["outline_error"] = type(exc).__name__
+    if len(mind["topics"])<=1 or meta.get("outline_error"):
+        try:
+            from .semantic import vector
+            improved=semantic_chapters(rows,vector)
+            if improved:
+                mind["topics"]=improved
+        except Exception:
+            pass
 
 
 def encode_image(image):
@@ -155,3 +164,33 @@ def representative(pending,limit):
         chosen.append(best)
         remaining.remove(best)
     return chosen
+
+def semantic_chapters(rows,encode):
+    """Split only at a sustained semantic break between coherent adjacent windows."""
+    if len(rows)<8 or rows[-1]["start"]-rows[0]["start"]<90:
+        return []
+    width=max(2,(len(rows)+95)//96)
+    offsets=list(range(0,len(rows),width))
+    vectors=[]
+    for i in offsets:
+        vec=encode(" ".join(r["text"] for r in rows[i:i+width])[:640])
+        if vec is None:
+            return []
+        vectors.append(vec)
+    starts=[0]
+    for j in range(2,len(vectors)-1):
+        a,b,c,d=vectors[j-2:j+2]
+        within=min(float(a@b),float(c@d))
+        across=max(float(b@c),float(a@c),float(b@d))
+        i=offsets[j]
+        if (within>=.4 and within-across>=.24 and across<.36
+                and rows[i]["start"]-rows[starts[-1]]["start"]>=45
+                and rows[-1]["start"]-rows[i]["start"]>=20):
+            starts.append(i)
+        if len(starts)>=10:
+            break
+    if len(starts)==1:
+        return []
+    return [dict(start=rows[i]["start"],title=rows[i]["text"][:65],
+                 summary=" ".join(r["text"] for r in rows[i:i+2])[:360])
+            for i in starts]

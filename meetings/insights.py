@@ -7,6 +7,9 @@ from .live_mind import STOPWORDS, content_words, parse_caption
 STYLES = {
     "Automatic": ("Overview", "Emphasize the main points and useful conclusions."),
     "Meeting minutes": ("Decisions and next steps", "Prioritize decisions, commitments, owners, deadlines and unresolved questions."),
+    "Interview highlights": ("Questions and responses", "Pair questions with explicit answers. Preserve attribution, differing opinions and unanswered questions."),
+    "Personal ideas": ("Ideas and follow-ups", "Separate ideas from actual commitments. Keep personal reminders and dates exactly as stated."),
+    "Illustrated walkthrough": ("Steps and results", "Describe the demonstrated steps in order, naming visible settings, prerequisites, errors and outcomes only when supported."),
     "Study notes": ("Key concepts", "Teach the concepts, definitions and examples. Preserve explicit questions for revision."),
     "Research brief": ("Findings and limitations", "Prioritize claims, evidence, numbers, uncertainty and counterarguments. Distinguish proposals from facts."),
     "Video recap": ("What happens", "Summarize the main explanation, turning points and takeaways in chronological order."),
@@ -16,6 +19,12 @@ STYLES = {
 def style_for(meta):
     style = meta.get("summary_style")
     if not isinstance(style,str) or style not in STYLES or style == "Automatic":
+        if meta.get("mode")=="Voice note":
+            return "Personal ideas"
+        if meta.get("mode")=="Interview":
+            return "Interview highlights"
+        if meta.get("mode")=="Screen review":
+            return "Illustrated walkthrough"
         return {"meeting":"Meeting minutes","lecture":"Study notes","screen":"Video recap",
                 "interview":"Research brief"}.get(meta.get("notes_kind"), "Automatic")
     return style

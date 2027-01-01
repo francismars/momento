@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.7 · preview
+
+Use semantic chapter fallback, inline tutorial images and specialized capture summaries.
+
 ## 1.0.0-rc.6 · preview
 
 Browse visual history with scoped frame search and revisit recent screen observations.

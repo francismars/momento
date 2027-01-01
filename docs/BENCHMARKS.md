@@ -87,3 +87,7 @@ RC4 allowed 75 seconds for passive vision reads. RC5 limits these reads to 18 se
 ## 1.0.0-rc.6 compared with 1.0.0-rc.5
 
 RC5 used only the last 70 caption lines for scene context. Timestamp lookup now finds the nearest earlier captions for any of the 32 buffered scenes. A visual search fixture retrieved an OCR-only match even with a description, excluded a speech-only mention and respected empty scope. Visual similarity uses existing text embeddings, not image embeddings.
+
+## 1.0.0-rc.7 compared with 1.0.0-rc.6
+
+RC6 could retain a generic chapter after a single-section model response. With synthetic orthogonal topic vectors RC7 splits at 60 seconds and leaves the uniform control intact. The optional encoder is bounded to 96 windows. Interview, voice note and screen review defaults respect manual styles.

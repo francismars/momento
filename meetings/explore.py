@@ -250,7 +250,18 @@ def guide_panel(owner,view,study):
         content.setTextInteractionFlags(Qt.TextSelectableByMouse)
         block.addWidget(content)
         if frame is not None and not study:
-            description = view["shots"][frame].get("description")
+            shot=view["shots"][frame]
+            key=str(shot["path"])
+            thumbnail=QLabel("Loading frame…")
+            thumbnail.setFixedSize(300,169)
+            thumbnail.setAlignment(Qt.AlignCenter)
+            thumbnail.setObjectName("preview")
+            entry=owner.strip_icons.get(key)
+            if entry and not entry.icon().isNull():
+                thumbnail.setPixmap(entry.icon().pixmap(thumbnail.size()))
+            owner.guide_images.setdefault(key,[]).append(thumbnail)
+            block.addWidget(thumbnail)
+            description = shot.get("description")
             if description and description != prompt:
                 detail = QLabel("On screen · "+description)
                 detail.setTextFormat(Qt.PlainText)
