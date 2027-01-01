@@ -21,7 +21,7 @@ class Explore(QDialog):
         layout = QVBoxLayout(self)
         filters = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItems(["Ask memory","Daily digest","Project timeline","Compare last two"])
+        self.mode.addItems(["Ask memory","Daily digest","Project timeline","Compare last two","Visual history"])
         self.scope=QComboBox()
         self.scope.setAccessibleName("Recordings to search")
         self.scope.addItem("All recordings",None)
@@ -115,14 +115,16 @@ class Explore(QDialog):
         self.rows = []
         self.open_btn.setEnabled(False)
         index = self.mode.currentIndex()
-        self.scope.setVisible(index==0)
-        self.project.setVisible(index!=0 or self.scope.currentIndex()==0)
+        query=index in (0,4)
+        self.scope.setVisible(query)
+        self.project.setVisible(not query or self.scope.currentIndex()==0)
+        self.question.setPlaceholderText("Search charts, slides or visible words. Leave empty to browse." if index==4 else "What did we decide about the release?")
         self.day.setVisible(index==1)
-        self.question.setVisible(index==0)
-        self.question.setEnabled(index==0)
-        self.go.setText(["Ask","Refresh digest","Refresh timeline","Compare"][index])
+        self.question.setVisible(query)
+        self.question.setEnabled(query)
+        self.go.setText(["Ask","Refresh digest","Refresh timeline","Compare","Find frames"][index])
         self.go.setEnabled(True)
-        if index:
+        if not query:
             self.run()
 
     def run(self):
@@ -135,7 +137,7 @@ class Explore(QDialog):
             return
         day = self.day.date().toString("yyyy-MM-dd") if index==1 else ""
         folders = self.scope.currentData()
-        project = self.project.currentData() if index or folders is None else ""
+        project = self.project.currentData() if index not in (0,4) or folders is None else ""
         self.ticket+=1
         ticket = self.ticket
         self.go.setEnabled(False)
@@ -146,7 +148,9 @@ class Explore(QDialog):
         self.open_btn.setEnabled(False)
         def work():
             try:
-                if index==3:
+                if index==4:
+                    data=memory.visual_search(text,project,folders,lambda:ticket!=self.ticket)
+                elif index==3:
                     data=memory.compare_recent(project)
                 else:
                     data = memory.digest(day,project) if index else memory.answer(text,project,lambda:ticket!=self.ticket,folders,
@@ -178,6 +182,13 @@ class Explore(QDialog):
         self.body.setMaximumHeight(175 if self.mode.currentIndex() else 300)
         for i,r in enumerate(self.rows,1):
             item = QListWidgetItem(f'[{i}]  {r["date"]}   ·   {r["title"]}   ·   {memory.clock(r["start"])}   ·   {r.get("speaker","")}\n{r["text"][:300]}')
+            if r.get("preview"):
+                from PySide6.QtGui import QPixmap,QIcon
+                from PySide6.QtCore import QSize
+                pix=QPixmap()
+                pix.loadFromData(r["preview"])
+                self.list.setIconSize(QSize(150,90))
+                item.setIcon(QIcon(pix))
             item.setToolTip(r["text"])
             self.list.addItem(item)
         if self.rows:

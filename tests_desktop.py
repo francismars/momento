@@ -231,6 +231,17 @@ class Desktop(unittest.TestCase):
                 self.assertEqual(inference.snapshot()["task"],"Live question")
             self.assertFalse(inference.snapshot()["task"])
 
+    def test_visual_scope_and_ocr(self):
+        from meetings import memory,semantic
+        store.write_json(self.meta,dict(title="Slides",screenshots=[
+            dict(time=8,description="A bar chart",ocr="Orchard results"),
+            dict(time=9,speech="Orchard results")]))
+        with patch.object(semantic,"vector",return_value=None):
+            rows=memory.visual_search("Orchard")[1]
+            self.assertEqual([r["start"] for r in rows],[8])
+            self.assertFalse(memory.visual_search("Orchard",folders=set())[1])
+            self.assertEqual(len(memory.visual_search("")[1]),2)
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

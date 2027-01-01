@@ -208,3 +208,55 @@ def compare_recent(project=""):
         refs=" ".join(f"[{i+1}]" for i in range(start,len(rows)))
         summary.append(f'{label} · {date} · {meta.get("title",folder.name)}  {refs or "No highlights"}')
     return "\n".join(summary),rows
+
+def visual_search(query,project="",folders=None,cancelled=lambda:False):
+    """Match saved visual evidence only. Never borrow words from nearby speech."""
+    from .live_mind import content_words
+    from . import vault
+    from io import BytesIO
+    phrase=query.casefold().strip()
+    terms=content_words(query)
+    vector=semantic.vector(query) if phrase else None
+    hits=[]
+    for folder,meta,date in recordings(project=project):
+        if folders is not None and folder not in folders:
+            continue
+        for shot in meta.get("screenshots",[]):
+            if cancelled():
+                return "",[]
+            if shot.get("blank"):
+                continue
+            text=" · ".join(filter(None,[shot.get("description"),shot.get("ocr")]))
+            score=0.
+            if phrase:
+                if not text:
+                    continue
+                score=2.*(phrase in text.casefold())+len(terms & content_words(text))/max(1,len(terms))
+                if vector is not None and score<1:
+                    candidate=semantic.vector(text)
+                    if candidate is not None:
+                        score+=max(0.,float(candidate@vector))
+                if score<.32:
+                    continue
+            row=source(folder,meta,date,dict(start=shot.get("time",0),speaker="Screen",
+                       text=text[:500] or "Saved frame without description"))
+            hits.append((score,date,row,shot.get("file","")))
+    results=[]
+    for _,_,row,filename in sorted(hits,key=lambda h:(h[0],h[1],h[2]["start"]),reverse=True)[:40]:
+        if cancelled():
+            return "",[]
+        if filename:
+            try:
+                root=(row["folder"]/"screenshots").resolve()
+                path=(root/filename).resolve()
+                if root.parent==row["folder"].resolve() and path.parent==root and path.suffix.lower() in (".png",".jpg",".jpeg",".webp"):
+                    with vault.open_image(path) as image:
+                        image.thumbnail((180,106))
+                        buffer=BytesIO()
+                        image.convert("RGB").save(buffer,"JPEG")
+                        row["preview"]=buffer.getvalue()
+            except Exception:
+                pass
+        results.append(row)
+    return (f"Showing {len(results)} of {len(hits)} saved frames. Search uses descriptions and visible text." if hits
+            else "No matching frames. Try another term or describe saved screenshots from More."),results

@@ -42,7 +42,13 @@ class Review:
         self.context_body.setMaximumHeight(140)
         self.context_body.setMinimumHeight(65)
         self.context_save = btn("Save screen note", self._save_screen_note)
+        self.screen_history=QComboBox()
+        self.screen_history.setAccessibleName("Recent screen observations")
+        self.screen_history.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.screen_history.activated.connect(lambda:self._refresh_context())
+        self.screen_history.hide()
         layout.addWidget(self.context_heading)
+        layout.addWidget(self.screen_history)
         layout.addWidget(self.context_body)
         layout.addWidget(self.context_save,alignment=Qt.AlignLeft)
         panel.hide()
@@ -56,8 +62,19 @@ class Review:
         items,status = s.screen.snapshot()
         self.context_heading.setText("Paused" if s.paused else status)
         text = ""
+        from .context import stamp
+        selected=self.screen_history.currentData()
+        times=[r["time"] for r in reversed(items)] if not s.paused else []
+        if times!=[self.screen_history.itemData(i) for i in range(1,self.screen_history.count())]:
+            self.screen_history.clear()
+            self.screen_history.addItem("Follow latest scene",None)
+            for when in times:
+                self.screen_history.addItem("Revisit scene · "+stamp(when),when)
+            if selected in times:
+                self.screen_history.setCurrentIndex(self.screen_history.findData(selected))
+        self.screen_history.setVisible(len(times)>1)
         if items and not s.paused:
-            latest = items[-1]
+            latest=next((r for r in items if r["time"]==self.screen_history.currentData()),items[-1])
             text = evidence(latest,s.corrected_lines() or s.live_lines)
             self._screen_stamp = latest["time"]
         if self.context_body.toPlainText()!=text:

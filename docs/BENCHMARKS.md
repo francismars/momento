@@ -83,3 +83,7 @@ RC3 used only forward cluster assignments. The new synthetic test reassigns an e
 ## 1.0.0-rc.5 compared with 1.0.0-rc.4
 
 RC4 allowed 75 seconds for passive vision reads. RC5 limits these reads to 18 seconds and delays passive requests after errors or slow calls. A simulated failure deferred the next passive request while an interactive request could run. Manual batch interruption is cooperative between frames. These are client timeouts, not guarantees of server cancellation.
+
+## 1.0.0-rc.6 compared with 1.0.0-rc.5
+
+RC5 used only the last 70 caption lines for scene context. Timestamp lookup now finds the nearest earlier captions for any of the 32 buffered scenes. A visual search fixture retrieved an OCR-only match even with a description, excluded a speech-only mention and respected empty scope. Visual similarity uses existing text embeddings, not image embeddings.

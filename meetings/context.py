@@ -19,7 +19,9 @@ def stamp(seconds):
 
 
 def nearby(lines, when):
-    rows = [parse_caption(line) for line in lines[-70:]]
+    from bisect import bisect_right
+    end=bisect_right(lines,when+5,key=lambda line:parse_caption(line)["time"])
+    rows = [parse_caption(line) for line in lines[max(0,end-70):end]]
     return [r for r in rows if when-9 <= r["time"] <= when+5][-4:]
 
 

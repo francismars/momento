@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.6 · preview
+
+Browse visual history with scoped frame search and revisit recent screen observations.
+
 ## 1.0.0-rc.5 · preview
 
 Add processing diagnostics, adaptive AI backoff and resumable image batches.
