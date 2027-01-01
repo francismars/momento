@@ -369,6 +369,15 @@ class MeetingSession:
         language = self._language.pinned or self.options.get("language") or "auto"
         self.meta["detected_language"] = language
         transcript, segments = self._final_transcript(language)
+        from .captions import apply_vocabulary
+        from .settings import saved_vocabulary
+        try:
+            apply_vocabulary(segments,saved_vocabulary())
+            if any(r.get("original_text") for r in segments):
+                transcript=format_transcript(segments)
+        except Exception as exc:
+            self.meta["dictionary_error"]=type(exc).__name__
+        self.meta["voice_review_count"]=sum(bool(r.get("review_voice")) for r in segments)
         write_text(self.folder / "transcript.txt", transcript)
         write_json(self.folder / "transcript.json", segments)
         self._keep_or_delete_audio(transcript)

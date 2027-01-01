@@ -263,3 +263,29 @@ def replace_span(lines: list[str], start: float, end: float, replacement: list[s
                 line = before+": "+text
         result.append(line)
     return result
+
+def vocabulary(text):
+    pairs={}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        left,sep,right=line.partition("=")
+        left,right=left.strip(),right.strip()
+        if not sep or not left or not right or max(len(left),len(right))>80 or len(pairs)>=100:
+            raise ValueError("Use up to 100 lines of heard phrase = correct spelling, 80 characters per side.")
+        pairs[left.casefold()]=right
+    return pairs
+
+
+def apply_vocabulary(rows,text):
+    pairs=vocabulary(text)
+    if pairs:
+        choices="|".join(re.escape(k) for k in sorted(pairs,key=len,reverse=True))
+        pattern=re.compile(r"(?<!\w)(?:"+choices+r")(?!\w)",re.I)
+        for row in rows:
+            old=row["text"]
+            updated=pattern.sub(lambda m:pairs.get(m[0].casefold(),m[0]),old)
+            if updated!=old:
+                row["original_text"]=old
+                row["text"]=updated
+    return rows

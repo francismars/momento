@@ -75,3 +75,7 @@ One paired run on the development PC using ui_latency.py, with a hidden 1200 × 
 A separate ZIP check used 8 MiB of random bytes with an M4A extension as an incompressible payload. Elapsed time went from 249 to 23 ms and peak Python allocations measured by tracemalloc from 29.6 to 0.3 MiB. The extracted payload matched. This does not measure total process memory or audio decoding.
 
 A separate synthetic startup check with 120 protected records reduced recovery plus window construction from 1,234 to 600 ms by reusing metadata. This excludes imports, hardware and model preparation. The Library becomes available only after recovery. Physical device startup, model generation, highly illustrated recordings, full transcript editing and some explicit refreshes after edits may still take longer. 95 tests passed locally.
+
+## 1.0.0-rc.4 compared with 1.0.0-rc.3
+
+RC3 used only forward cluster assignments. The new synthetic test reassigns an early mislabel, preserves a clear match and flags a mixed segment. Run quality_eval.py on Windows for a local SAPI trial. Small and Medium both made 0 errors on 22 synthetic words, taking 4.59 and 17.58 seconds including setup on this PC. No real-world accuracy gain is claimed.

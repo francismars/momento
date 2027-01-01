@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.4 · preview
+
+Recheck uncertain speaker assignments using final clusters. Flag mixed voices and support encrypted, explicit dictionary substitutions while retaining original wording.
+
 ## 1.0.0-rc.3 · preview
 
 - Open recordings, scan windows, recover interrupted captures, connect devices and export on worker threads.

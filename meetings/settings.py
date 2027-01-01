@@ -6,6 +6,16 @@ from pathlib import Path
 from meetings.store import ROOT
 
 from meetings.store import DATA_ROOT
+def vocabulary_path():
+    return SETTINGS_PATH.parent/"vocabulary.txt"
+
+
+def saved_vocabulary():
+    from .vault import read_text
+    path=vocabulary_path()
+    return read_text(path) if path.exists() else ""
+
+
 SETTINGS_PATH = DATA_ROOT / "momento-settings.json"
 
 DEVICE_LABELS = {

@@ -205,6 +205,20 @@ class Desktop(unittest.TestCase):
         for tag in ("v0.6.0","v1.0.0","v2.0.0-rc.1","../../example"):
             self.assertFalse(updates.newer("1.0.0",tag))
 
+    def test_final_voice_review_and_dictionary(self):
+        from meetings import captions,speakers
+        a,b=np.eye(2)
+        rows=[dict(speaker="Speaker 1",text="Moment oh, not moment ohs!") for _ in range(3)]
+        speakers.refine_turns(rows,[[b],[a,b],[a]],[a,b])
+        self.assertEqual(rows[0]["speaker"],"Speaker 2")
+        self.assertTrue(rows[1]["review_voice"])
+        self.assertEqual(rows[2]["speaker"],"Speaker 1")
+        captions.apply_vocabulary(rows,"moment oh = Momento")
+        self.assertEqual(rows[0]["text"],"Momento, not moment ohs!")
+        self.assertEqual(rows[0]["original_text"],"Moment oh, not moment ohs!")
+        with self.assertRaises(ValueError):
+            captions.vocabulary("invalid")
+
     def test_revision_and_overlap(self):
         from meetings import captions
         self.assertEqual(captions.trim_overlap("the signed draft.", "Signed draft arrived."), "arrived.")

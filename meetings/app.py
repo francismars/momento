@@ -1184,6 +1184,7 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         self.speaker_labels = QCheckBox("Label who is talking")
         self.speaker_labels.setChecked(self.settings["speaker_labels"])
         speakers.layout().insertWidget(2, self.speaker_labels)
+        speakers.layout().insertWidget(3,control("Personal dictionary…",self._dictionary))
         forget = QPushButton("Manage saved voices")
         forget.clicked.connect(self._forget_voice)
         speakers.layout().addWidget(forget)
@@ -2412,6 +2413,18 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
             )
         return data
 
+    def _dictionary(self):
+        from . import settings, captions, vault
+        try:
+            text,ok=QInputDialog.getMultiLineText(self,"Personal dictionary",
+                "New recordings only. One exact phrase per line, for example  moment oh = Momento.\nOriginal wording remains in recording metadata.",settings.saved_vocabulary())
+            if ok:
+                captions.vocabulary(text)
+                vault.write_bytes(settings.vocabulary_path(),text.encode(),protect=True)
+                self.set_status("Personal dictionary saved for future recordings.")
+        except Exception as exc:
+            QMessageBox.warning(self,"Dictionary",str(exc))
+
     def _save_settings(self) -> None:
         previous_live = self.settings.get("live_device")
         letters = [edit.text().lower() for edit in self.shortcut_fields]
@@ -2806,6 +2819,8 @@ class MainWindow(Shell, Review, Workspace, QMainWindow):
         runs=[]
         for segment in chapter.get("speech",[]):
             name=segment.get("speaker") or "Voice"
+            if segment.get("review_voice"):
+                name+=" · check voice"
             if runs and runs[-1][0]==name:
                 runs[-1][1]+=" "+segment.get("text","")
             else:

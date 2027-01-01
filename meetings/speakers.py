@@ -112,6 +112,8 @@ class SpeakerTracker:
                 return f"Speaker {self.last + 1}"
             try:
                 vector = embed(self.net, samples)
+                if hasattr(self,"observations"):
+                    self.observations.append(vector)
             except Exception:
                 return f"Speaker {self.last + 1}"
             if not self._centroids:
@@ -219,6 +221,7 @@ def label_wav_segments(folder, segments, meta, templates=None):
     tracker.templates = templates or {}
     from .companion import configure
     configure(tracker, meta)
+    observations=[]
     labeled = []
     with wave.open(str(folder / "microphone.wav")) as mic, wave.open(str(folder / "meeting.wav")) as app:
         for segment in segments:
@@ -228,10 +231,12 @@ def label_wav_segments(folder, segments, meta, templates=None):
             for stream in (mic, app):
                 stream.setpos(min(start, stream.getnframes()))
                 tracks.append(np.frombuffer(stream.readframes(end - start), dtype="<i2").astype(np.float32)/32768)
+            tracker.observations=[]
+            observations.append(tracker.observations)
             label = (tracker.label_range(*tracks, 0, end - start) if meta.get("speaker_labels", True)
                      else simple_speaker(*tracks))
             labeled.append(dict(segment, speaker=label if label != "Silence" else "Unknown"))
-    return labeled
+    return refine_turns(labeled,observations,tracker._centroids)
 
 
 def assign_segment_speakers(
@@ -257,3 +262,25 @@ def _slice(samples: np.ndarray, start: int, end: int) -> np.ndarray:
     start = max(0, min(start, samples.size))
     end = max(start, min(end, samples.size))
     return samples[start:end]
+
+def refine_turns(rows, observations, centroids):
+    """Revisit early, ambiguous turns using final clusters without retaining voice samples."""
+    for row,vectors in zip(rows,observations):
+        label=row.get("speaker","")
+        if label.startswith("You and ") or label=="Unknown":
+            row["review_voice"]=True
+        if not vectors or not label.startswith("Speaker ") or not label[8:].isdigit() or len(centroids)<2:
+            continue
+        scores=np.asarray(vectors)@np.asarray(centroids).T
+        best=np.argmax(scores,axis=1)
+        if len(set(best))>1:
+            row["review_voice"]=True
+            continue
+        k=int(best[0])
+        means=scores.mean(axis=0)
+        if means[k]<.52 or means[k]-max(np.delete(means,k))<.16:
+            row["review_voice"]=True
+        elif label!=f"Speaker {k+1}":
+            row["original_speaker"]=label
+            row["speaker"]=f"Speaker {k+1}"
+    return rows
